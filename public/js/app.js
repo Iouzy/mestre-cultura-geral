@@ -278,6 +278,7 @@ function mostrarPergunta() {
   const sair = app.querySelector("#sair");
   if (sair) sair.onclick = () => { clearInterval(sessao.timer); mostrarResultado(); };
   if (sessao.segundos) tick();
+  window.scrollTo(0, 0);
 }
 
 function responder(k) {
@@ -307,7 +308,7 @@ function responder(k) {
     <div class="acoes"><button class="btn" id="seguinte">${sessao.i + 1 < sessao.perguntas.length ? "Seguinte →" : "Ver resultado"}</button></div>
   `;
   document.getElementById("seguinte").onclick = avancar;
-  document.getElementById("seguinte").focus();
+  document.getElementById("seguinte").focus({ preventScroll: true });
 }
 
 function avancar() {
