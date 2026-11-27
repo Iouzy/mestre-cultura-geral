@@ -160,15 +160,16 @@ main { flex: 1; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter));
 .barra > i { display: block; height: 100%; background: var(--giz); border-radius: inherit; }
 
 /* ---------- Início ---------- */
-.facto-dia { margin: 0; padding-bottom: 40px; border-bottom: 1px solid var(--linha); }
+.arranque { display: grid; gap: 20px; }
+.arranque .titulo + .resumo { margin-top: -6px; }
+.facto-dia { margin: 56px 0 0; padding: 28px 0; border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha); }
 .facto-dia blockquote { margin: 0; }
-.facto-dia .frase { font-family: var(--serif); font-size: var(--t-2xl); line-height: 1.08; letter-spacing: -.02em; font-weight: 500; }
-.facto-dia .porque { margin-top: 18px; font-size: var(--t-md); color: var(--grafite); max-width: 36em; }
-.facto-dia figcaption { margin-top: 20px; font-size: var(--t-sm); color: var(--grafite); }
-
-.painel-hoje { margin-top: 36px; display: grid; gap: 20px; }
+.facto-dia .frase { font-family: var(--serif); font-size: var(--t-lg); line-height: 1.25; letter-spacing: -.01em; font-weight: 500; }
+.facto-dia .porque { margin-top: 10px; color: var(--grafite); max-width: 38em; }
+.facto-dia figcaption { margin-top: 14px; font-size: var(--t-sm); color: var(--grafite); }
 .resumo { display: grid; gap: 10px; }
-.resumo p { font-size: var(--t-md); }
+.resumo p { font-size: var(--t-base); color: var(--grafite); }
+.resumo strong { color: var(--giz); }
 .resumo strong { font-weight: 600; }
 .mais-modos { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .mais-modos .botao-texto, .ligacoes .botao-texto { display: inline-flex; align-items: center; gap: 8px; }

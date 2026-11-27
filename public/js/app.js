@@ -355,7 +355,11 @@ function ecraNaoEncontrado() {
 }
 
 // ---------- Ecrã inicial ----------
-const ITENS_FACTO = BANCO.filter(p => !p.inv && p.e && factoDe(p));
+// Só tabelas com curiosidades a sério (evita factos secos como "A Ortopedia trata: ossos").
+const FONTES_CURIOSAS = new Set(["elementos", "invencoes", "latim", "origem-palavras", "grego-romano", "alcunhas", "cognomes",
+  "olimpicos", "estadios", "linguas-oficiais", "moedas", "monumentos-pais", "montanhas", "anos", "vieses", "personagens-livros",
+  "vozes", "classes", "ola", "rios-cidades", "formulas", "figuras", "deuses-outros", "livros-sagrados", "termos-desporto"]);
+const ITENS_FACTO = BANCO.filter(p => !p.inv && FONTES_CURIOSAS.has(p.fonte) && p.e && p.e.length >= 30 && factoDe(p) && !/[→·]/.test(factoDe(p)));
 
 function factoDoDia() {
   const lista = ITENS_FACTO.length ? ITENS_FACTO : BANCO.filter(p => !p.inv && p.e);
@@ -369,28 +373,18 @@ function ecraInicio() {
   const nivel = nivelDe(estado.xp);
   const f = factoDoDia();
   const prox = proximaLicao();
-  const algumaFeita = LICOES.some(licaoFeita);
   render(`
-    <h1 class="so-leitor">${MARCA}</h1>
-    ${f ? `<figure class="facto-dia">
-      <blockquote>
-        <p class="frase">${esc(factoDe(f) || `${f.q} ${f.a}`)}</p>
-        ${f.e ? `<p class="porque">${esc(f.e)}</p>` : ""}
-      </blockquote>
-      <figcaption>Facto do dia, de <a class="link" href="#/area/${f.cat}">${esc(nomeCat(f.cat))}</a></figcaption>
-    </figure>` : ""}
-
-    <section class="painel-hoje" aria-labelledby="h-hoje">
-      <h2 class="so-leitor" id="h-hoje">O teu dia</h2>
+    <section class="arranque" aria-labelledby="h-inicio">
+      <h1 class="titulo" id="h-inicio">Treina a tua cultura geral</h1>
       <div class="resumo">
-        <p>Dominas <strong class="num">${fmt(g.dominadas)}</strong> de ${fmt(g.total)} perguntas. És <strong>${titulo(nivel)}</strong>.</p>
-        <p>${g.devidas ? `Tens <strong class="num">${fmt(g.devidas)}</strong> para rever hoje.` : g.vistas ? "Não tens nada para rever hoje." : "Começa por uma lição: lês seis factos e respondes logo a seguir."}</p>
-        ${barra(g.pct)}
-        ${prox ? `<p class="sub pequeno">A seguir: ${esc(nomeLicao(prox))}, de ${esc(nomeCat(prox.cat))}.</p>` : ""}
+        <p>${g.vistas
+          ? `Dominas <strong class="num">${fmt(g.dominadas)}</strong> de ${fmt(g.total)} perguntas e és <strong>${titulo(nivel)}</strong>.${g.devidas ? ` Tens <strong class="num">${fmt(g.devidas)}</strong> para rever: entram primeiro.` : ""}`
+          : `${fmt(g.total)} perguntas em ${Object.keys(CATEGORIAS).length} áreas. O site lembra-se do que erras e volta a perguntar no momento certo.`}</p>
+        ${g.vistas ? barra(g.pct) : ""}
       </div>
       <div class="botoes">
-        <button class="btn principal grande" type="button" id="aprender">${icone("book")}${algumaFeita ? "Continuar a aprender" : "Começar a aprender"}</button>
-        <button class="btn grande" type="button" id="revisao">${icone("repeat")}Treino do dia${g.devidas ? ` (${fmt(g.devidas)})` : ""}</button>
+        <button class="btn principal grande" type="button" id="perguntas">${icone("play")}Começar perguntas${g.devidas ? ` (${fmt(Math.min(g.devidas, 15))} para rever)` : ""}</button>
+        ${prox ? `<button class="btn grande" type="button" id="aprender">${icone("book")}Aprender com uma lição</button>` : ""}
       </div>
       <div class="mais-modos">
         <button class="botao-texto" type="button" id="relampago">${icone("timer")}Relâmpago de 60 segundos</button>
@@ -403,8 +397,16 @@ function ecraInicio() {
       <p><strong>Protege a tua conta.</strong> Ainda não tens código de recuperação. Sem ele, se te esqueceres da palavra-passe, perdes a conta.</p>
       <p style="margin-top:6px"><a class="link" href="#/conta">Gerar código de recuperação</a></p></div></div>` : ""}
 
+    ${f ? `<figure class="facto-dia">
+      <blockquote>
+        <p class="frase">${esc(factoDe(f).replace(/^(["“«]?)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase()))}</p>
+        <p class="porque">${esc(f.e)}</p>
+      </blockquote>
+      <figcaption>Facto do dia, de <a class="link" href="#/area/${f.cat}">${esc(nomeCat(f.cat))}</a></figcaption>
+    </figure>` : ""}
+
     <section class="secao" aria-labelledby="h-areas">
-      <h2 id="h-areas">Áreas</h2>
+      <h2 id="h-areas">Escolhe uma área</h2>
       <ul class="indice">
         ${Object.entries(CATEGORIAS).map(([id, c]) => {
           const p = progressoCat(id);
@@ -418,13 +420,15 @@ function ecraInicio() {
     <section class="secao" aria-labelledby="h-como">
       <h2 id="h-como">Como funciona</h2>
       <div class="como">
-        <p><strong>Aprende com lições curtas.</strong> Lês seis factos com explicação e respondes logo a seguir. O que erras repete até acertares.</p>
+        <p><strong>Responde a perguntas.</strong> Depois de cada resposta vês a explicação. O que erras volta no fim da sessão.</p>
         <p><strong>Revê um pouco todos os dias.</strong> Cada pergunta que acertas volta mais tarde: daqui a 1, 3, 7, 16, 35 e 90 dias. Cada erro volta ao início.</p>
-        <p><strong>Domina.</strong> Uma pergunta fica dominada quando a acertas três vezes seguidas. Faz o Treino do dia para manter a sequência de dias.</p>
+        <p><strong>Aprende com lições curtas.</strong> Lês seis factos com explicação e respondes logo a seguir, até acertares tudo.</p>
+        <p><strong>Domina.</strong> Uma pergunta fica dominada quando a acertas três vezes seguidas.</p>
       </div>
     </section>`);
-  document.getElementById("aprender").onclick = () => { const l = proximaLicao(); l ? ecraEstudo(l) : iniciarQuiz(null, 15, "Treino do dia"); };
-  document.getElementById("revisao").onclick = () => iniciarQuiz(null, 15, "Treino do dia");
+  document.getElementById("perguntas").onclick = () => iniciarQuiz(null, 15, "Treino do dia");
+  const ap = document.getElementById("aprender");
+  if (ap) ap.onclick = () => ecraEstudo(proximaLicao());
   document.getElementById("mistura").onclick = () => iniciarQuiz(null, 20, "Mistura de tudo", { misturar: true });
   document.getElementById("relampago").onclick = () => iniciarQuiz(null, 100, "Relâmpago", { segundos: 60 });
 }
