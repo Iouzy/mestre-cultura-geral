@@ -1,8 +1,4 @@
 /* =====================================================================
-   RASCUNHO DO REDESENHO — ainda não está em uso.
-   Para usar: copiar para public/css/style.css juntamente com
-   redesenho/index.html e o novo app.js (ver PLANO-REDESENHO.md).
-
    Mestre da Cultura Geral — uma enciclopédia moderna.
    Preto puro, texto cor de giz, um só destaque dourado (as lombadas
    douradas das enciclopédias). A pergunta é o "verbete": serifada e grande.
@@ -164,7 +160,7 @@ main { flex: 1; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter));
 .barra > i { display: block; height: 100%; background: var(--giz); border-radius: inherit; }
 
 /* ---------- Início ---------- */
-.facto-dia { padding-bottom: 40px; border-bottom: 1px solid var(--linha); }
+.facto-dia { margin: 0; padding-bottom: 40px; border-bottom: 1px solid var(--linha); }
 .facto-dia blockquote { margin: 0; }
 .facto-dia .frase { font-family: var(--serif); font-size: var(--t-2xl); line-height: 1.08; letter-spacing: -.02em; font-weight: 500; }
 .facto-dia .porque { margin-top: 18px; font-size: var(--t-md); color: var(--grafite); max-width: 36em; }
@@ -174,7 +170,10 @@ main { flex: 1; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter));
 .resumo { display: grid; gap: 10px; }
 .resumo p { font-size: var(--t-md); }
 .resumo strong { font-weight: 600; }
-.mais-modos { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.mais-modos { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.mais-modos .botao-texto, .ligacoes .botao-texto { display: inline-flex; align-items: center; gap: 8px; }
+.resumo .barra { margin-top: 4px; }
+.nota { margin-top: 12px; color: var(--grafite); font-size: var(--t-sm); }
 
 .aviso { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--linha-forte); border-radius: var(--r-l); padding: 16px 18px; margin-top: 28px; }
 .aviso .ico { color: var(--ouro); margin-top: 3px; }
@@ -216,6 +215,7 @@ main { flex: 1; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter));
 .quiz-topo { display: flex; align-items: center; gap: 12px; color: var(--grafite); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 .quiz-topo .contexto { margin-right: auto; display: inline-flex; align-items: center; gap: 8px; }
 .quiz-topo .tempo { color: var(--giz); font-weight: 600; }
+.quiz-topo .botao-texto { min-height: 44px; }
 .quiz-barra { margin: 14px 0 36px; }
 .pergunta { font-family: var(--serif); font-size: var(--t-xl); line-height: 1.12; letter-spacing: -.015em; font-weight: 500; }
 .opcoes { list-style: none; padding: 0; margin: 32px 0 0; display: grid; gap: 10px; }
@@ -288,13 +288,14 @@ main { flex: 1; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter));
 /* ---------- Cartões ---------- */
 .cartao { margin-top: 28px; perspective: 1200px; }
 .cartao-btn { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
-.cartao-inner { position: relative; min-height: 280px; transform-style: preserve-3d; transition: transform .45s var(--curva-movimento); }
+.cartao-inner { display: grid; position: relative; min-height: 280px; transform-style: preserve-3d; transition: transform .45s var(--curva-movimento); }
 .cartao.virado .cartao-inner { transform: rotateY(180deg); }
 .face {
-  position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden;
   border: 1px solid var(--linha-forte); border-radius: var(--r-l); padding: 28px;
   display: grid; align-content: center; gap: 12px; background: var(--preto);
 }
+.face > span { display: block; }
 .face .frente, .face .resposta { font-family: var(--serif); font-size: var(--t-lg); line-height: 1.2; }
 .face.tras { transform: rotateY(180deg); }
 .face .porque { color: var(--grafite); }
@@ -303,9 +304,10 @@ main { flex: 1; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter));
 /* ---------- Apontamentos ("Ler tudo") ---------- */
 .apontamentos { list-style: none; padding: 0; margin: 28px 0 0; border-top: 1px solid var(--linha); }
 .apontamentos li { padding: 16px 0; border-bottom: 1px solid var(--linha); display: grid; grid-template-columns: 14px 1fr; column-gap: 12px; content-visibility: auto; contain-intrinsic-size: auto 96px; }
-.apontamentos .ponto { width: 8px; height: 8px; border-radius: 50%; margin-top: 8px; border: 1px solid var(--grafite); }
-.apontamentos .ponto.visto { background: var(--grafite); }
-.apontamentos .ponto.dominado { background: var(--certo); border-color: var(--certo); }
+.ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--grafite); flex: none; }
+.apontamentos .ponto { margin-top: 10px; }
+.ponto.visto { background: var(--grafite); }
+.ponto.dominado { background: var(--certo); border-color: var(--certo); }
 .apontamentos .frase { font-family: var(--serif); font-size: var(--t-md); line-height: 1.35; }
 .apontamentos .porque { color: var(--grafite); font-size: var(--t-sm); margin-top: 4px; }
 .legenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--t-sm); color: var(--grafite); margin-top: 16px; }
@@ -313,6 +315,8 @@ main { flex: 1; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter));
 
 /* ---------- Formulários ---------- */
 .formulario { display: grid; gap: 18px; max-width: 28rem; margin-top: 28px; }
+.formulario.largo { max-width: none; }
+.entrada[aria-invalid="true"] { border-color: var(--errado); }
 .campo { display: grid; gap: 6px; }
 .campo label, .campo legend { font-size: var(--t-sm); font-weight: 500; }
 .campo .ajuda { font-size: var(--t-sm); color: var(--grafite); }
