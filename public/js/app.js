@@ -23,6 +23,85 @@ function carregar() {
 }
 function guardar() {
   try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) {}
+  agendarSync();
+}
+
+// ---------- Conta e sincronização com a nuvem (Cloudflare D1) ----------
+const CHAVE_CONTA = "mestre-cg-conta";
+let conta = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_CONTA)) || null; } catch (_) { return null; } })();
+let syncTimer = null;
+
+function guardarConta() {
+  try { conta ? localStorage.setItem(CHAVE_CONTA, JSON.stringify(conta)) : localStorage.removeItem(CHAVE_CONTA); } catch (_) {}
+  atualizarBotaoConta();
+}
+
+async function api(caminho, opcoes = {}) {
+  const headers = { "content-type": "application/json" };
+  if (conta?.token) headers.authorization = "Bearer " + conta.token;
+  const res = await fetch("/api/" + caminho, { ...opcoes, headers, body: opcoes.body ? JSON.stringify(opcoes.body) : undefined });
+  let dados = {};
+  try { dados = await res.json(); } catch (_) {}
+  if (!res.ok) { const e = new Error(dados.erro || `Erro ${res.status}`); e.status = res.status; throw e; }
+  return dados;
+}
+
+function infoSync(texto) {
+  const el = document.getElementById("sync-info");
+  if (el) el.textContent = texto;
+}
+
+function agendarSync() {
+  if (!conta) return;
+  clearTimeout(syncTimer);
+  infoSync("☁️ A guardar…");
+  syncTimer = setTimeout(enviarProgresso, 1500);
+}
+
+async function enviarProgresso() {
+  if (!conta) return;
+  try {
+    await api("progress", { method: "PUT", body: { estado } });
+    infoSync(`☁️ Progresso guardado na nuvem (${conta.nome}).`);
+  } catch (e) {
+    if (e.status === 401) { conta = null; guardarConta(); infoSync("Sessão expirada — entra outra vez para guardar na nuvem."); }
+    else infoSync("⚠️ Sem ligação — o progresso fica guardado aqui e sincroniza depois.");
+  }
+}
+
+// Junta dois progressos (ex.: o do navegador e o da nuvem) sem perder nada.
+function juntar(a, b) {
+  a = a && a.prog ? a : { prog: {}, xp: 0, streak: 0, ultimoDia: null };
+  b = b && b.prog ? b : { prog: {}, xp: 0, streak: 0, ultimoDia: null };
+  const prog = { ...a.prog };
+  for (const [id, rb] of Object.entries(b.prog)) {
+    const ra = prog[id];
+    const n = r => (r.certas || 0) + (r.erradas || 0);
+    if (!ra || n(rb) > n(ra) || (n(rb) === n(ra) && (rb.proxima || 0) > (ra.proxima || 0))) prog[id] = rb;
+  }
+  const recente = (a.ultimoDia || "") >= (b.ultimoDia || "") ? a : b;
+  return { prog, xp: Math.max(a.xp || 0, b.xp || 0), streak: recente.streak || 0, ultimoDia: recente.ultimoDia || null };
+}
+
+async function carregarDaNuvem() {
+  if (!conta) return;
+  try {
+    const { estado: remoto } = await api("progress");
+    estado = juntar(estado, remoto);
+    try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) {}
+    await enviarProgresso();
+    atualizarTopo();
+    if (!sessao) ecraInicio();
+  } catch (e) {
+    if (e.status === 401) { conta = null; guardarConta(); }
+    infoSync("⚠️ Não foi possível ligar à nuvem agora.");
+  }
+}
+
+function atualizarBotaoConta() {
+  const b = document.getElementById("btn-conta");
+  if (b) b.textContent = conta ? `👤 ${conta.nome}` : "👤 Entrar";
+  if (!conta) infoSync("Progresso guardado só neste navegador — cria conta para o guardar na nuvem e entrar no ranking.");
 }
 
 // ---------- Utilitários ----------
@@ -312,6 +391,102 @@ function ecraLista(cat) {
   window.scrollTo(0, 0);
 }
 
+// ---------- Ecrã de conta ----------
+function ecraConta(modo = "entrar") {
+  sairSessao();
+  if (conta) {
+    app.innerHTML = `
+      <div class="form-conta">
+        <h1>👤 ${esc(conta.nome)}</h1>
+        <p class="sub" style="margin:0">O teu progresso está a ser guardado na nuvem e conta para o ranking. Podes entrar com esta conta em qualquer dispositivo.</p>
+        <button class="btn" id="ver-ranking">🏆 Ver ranking</button>
+        <button class="btn sec" id="sair-conta">Sair da conta</button>
+      </div>`;
+    document.getElementById("ver-ranking").onclick = () => ecraRanking();
+    document.getElementById("sair-conta").onclick = async () => {
+      clearTimeout(syncTimer); await enviarProgresso().catch(() => {});
+      api("logout", { method: "POST" }).catch(() => {});
+      conta = null; guardarConta(); ecraInicio();
+    };
+    return;
+  }
+  const registo = modo === "criar";
+  app.innerHTML = `
+    <form class="form-conta" id="form" novalidate>
+      <h1>${registo ? "Criar conta" : "Entrar"}</h1>
+      <p class="sub" style="margin:0">${registo
+        ? "O progresso que já tens neste navegador passa para a tua conta."
+        : "Recupera o teu progresso em qualquer dispositivo."}</p>
+      <label>Nome no ranking<input id="nome" autocomplete="username" maxlength="20" required></label>
+      <label>Palavra-passe<input id="pass" type="password" autocomplete="${registo ? "new-password" : "current-password"}" minlength="6" required></label>
+      <p class="msg-erro" id="msg" role="alert"></p>
+      <button class="btn grande" type="submit">${registo ? "Criar conta" : "Entrar"}</button>
+      <button class="link" type="button" id="trocar">${registo ? "Já tenho conta — entrar" : "Ainda não tenho conta — criar"}</button>
+    </form>`;
+  document.getElementById("nome").focus();
+  document.getElementById("trocar").onclick = () => ecraConta(registo ? "entrar" : "criar");
+  document.getElementById("form").onsubmit = async ev => {
+    ev.preventDefault();
+    const nome = document.getElementById("nome").value.trim();
+    const password = document.getElementById("pass").value;
+    const msg = document.getElementById("msg");
+    const botao = ev.target.querySelector('[type="submit"]');
+    msg.textContent = ""; botao.disabled = true;
+    try {
+      if (registo) {
+        const r = await api("register", { method: "POST", body: { nome, password, estado } });
+        conta = { token: r.token, nome: r.nome };
+      } else {
+        const r = await api("login", { method: "POST", body: { nome, password } });
+        conta = { token: r.token, nome: r.nome };
+        estado = juntar(estado, r.estado);
+      }
+      guardarConta(); guardar(); atualizarTopo();
+      await enviarProgresso();
+      ecraInicio();
+    } catch (e) {
+      msg.textContent = e.message || "Não foi possível ligar ao servidor.";
+      botao.disabled = false;
+    }
+  };
+}
+
+// ---------- Ranking ----------
+async function ecraRanking(ordem = "xp") {
+  sairSessao();
+  const tabs = [["xp", "⭐ XP"], ["dominadas", "🧠 Dominadas"], ["streak", "🔥 Sequência"]];
+  app.innerHTML = `
+    <h1>🏆 Ranking</h1>
+    <p class="sub">${conta ? `Estás a jogar como <b>${esc(conta.nome)}</b>.` : `<button class="link" id="criar">Cria uma conta</button> para apareceres aqui.`}</p>
+    <div class="pill-row">${tabs.map(([k, t]) => `<button class="pill ${k === ordem ? "ativo" : ""}" data-o="${k}">${t}</button>`).join("")}</div>
+    <div id="lista"><p class="sub">A carregar…</p></div>`;
+  app.querySelectorAll("[data-o]").forEach(b => b.onclick = () => ecraRanking(b.dataset.o));
+  const c = document.getElementById("criar");
+  if (c) c.onclick = () => ecraConta("criar");
+  if (conta) { clearTimeout(syncTimer); await enviarProgresso(); }
+  try {
+    const { top } = await api("leaderboard?ordem=" + ordem);
+    const lista = document.getElementById("lista");
+    if (!lista) return;
+    if (!top.length) { lista.innerHTML = `<p class="sub">Ainda ninguém no ranking. Sê o primeiro!</p>`; return; }
+    const medalha = i => ["🥇", "🥈", "🥉"][i] || i + 1;
+    lista.innerHTML = `<table class="tabela">
+      <thead><tr><th class="pos">#</th><th>Nome</th><th class="num">XP</th><th class="num">Dominadas</th><th class="num esconder">Respostas</th><th class="num">🔥</th></tr></thead>
+      <tbody>${top.map((u, i) => `<tr class="${conta && u.nome.toLowerCase() === conta.nome.toLowerCase() ? "eu" : ""}">
+        <td class="pos">${medalha(i)}</td><td>${esc(u.nome)}</td><td class="num">${u.xp}</td><td class="num">${u.dominadas}</td>
+        <td class="num esconder">${u.respostas}</td><td class="num">${u.streak}</td></tr>`).join("")}</tbody></table>`;
+  } catch (e) {
+    const lista = document.getElementById("lista");
+    if (lista) lista.innerHTML = `<p class="msg-erro">Não foi possível carregar o ranking (${esc(e.message)}).</p>`;
+  }
+  window.scrollTo(0, 0);
+}
+
+function sairSessao() {
+  if (sessao?.timer) clearInterval(sessao.timer);
+  sessao = null;
+}
+
 // ---------- Teclado ----------
 document.addEventListener("keydown", e => {
   if (!sessao || e.target.tagName === "INPUT") return;
@@ -326,10 +501,22 @@ document.addEventListener("keydown", e => {
   else if (sessao.respondida && e.key === "Enter" && document.getElementById("seguinte")) { e.preventDefault(); avancar(); }
 });
 
-document.getElementById("btn-home").onclick = () => { if (sessao?.timer) clearInterval(sessao.timer); sessao = null; ecraInicio(); };
+document.getElementById("btn-home").onclick = () => { sairSessao(); ecraInicio(); };
+document.getElementById("btn-conta").onclick = () => ecraConta();
+document.getElementById("btn-ranking").onclick = () => ecraRanking();
 document.getElementById("btn-reset").onclick = () => {
-  if (confirm("Apagar todo o progresso? Isto não pode ser desfeito.")) { estado = { prog: {}, xp: 0, streak: 0, ultimoDia: null }; guardar(); atualizarTopo(); ecraInicio(); }
+  const aviso = conta ? "Apagar todo o progresso (também na nuvem)? Isto não pode ser desfeito." : "Apagar todo o progresso? Isto não pode ser desfeito.";
+  if (confirm(aviso)) { estado = { prog: {}, xp: 0, streak: 0, ultimoDia: null }; guardar(); atualizarTopo(); ecraInicio(); }
 };
+// Ao sair da página, envia o que faltar.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && conta && syncTimer) {
+    clearTimeout(syncTimer);
+    fetch("/api/progress", { method: "PUT", keepalive: true, headers: { "content-type": "application/json", authorization: "Bearer " + conta.token }, body: JSON.stringify({ estado }) }).catch(() => {});
+  }
+});
 
+atualizarBotaoConta();
 atualizarTopo();
 ecraInicio();
+carregarDaNuvem();
