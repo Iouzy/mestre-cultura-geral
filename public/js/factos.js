@@ -151,6 +151,11 @@ const CONTEXTO = {
   },
 };
 
+// Junta os contextos de contexto-1/2/3.js (carregados antes deste ficheiro).
+for (const bloco of (typeof CONTEXTOS !== "undefined" ? CONTEXTOS : [])) {
+  for (const [id, itens] of Object.entries(bloco)) CONTEXTO[id] = { ...(CONTEXTO[id] || {}), ...itens };
+}
+
 for (const t of TABELAS) {
   const extra = CONTEXTO[t.id];
   if (!extra) continue;
