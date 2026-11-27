@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
   ultimo_dia TEXT,
   xp_semana  INTEGER NOT NULL DEFAULT 0,   -- XP ganho na semana indicada em `semana`
   semana     TEXT,                         -- segunda-feira da semana (YYYY-MM-DD, UTC)
+  recup_hash TEXT,                         -- código de recuperação (PBKDF2), nunca guardado em claro
+  recup_salt TEXT,
   criado_em  INTEGER NOT NULL,
   atualizado INTEGER NOT NULL
 );

@@ -30,6 +30,7 @@ function guardar() {
 const CHAVE_CONTA = "mestre-cg-conta";
 let conta = (() => { try { return JSON.parse(localStorage.getItem(CHAVE_CONTA)) || null; } catch (_) { return null; } })();
 let syncTimer = null;
+let semCodigo = false; // conta antiga sem código de recuperação
 
 function guardarConta() {
   try { conta ? localStorage.setItem(CHAVE_CONTA, JSON.stringify(conta)) : localStorage.removeItem(CHAVE_CONTA); } catch (_) {}
@@ -87,6 +88,7 @@ async function carregarDaNuvem() {
   if (!conta) return;
   try {
     const { estado: remoto } = await api("progress");
+    api("conta").then(i => { semCodigo = !i.tem_codigo; if (semCodigo && !sessao && document.querySelector(".hero")) ecraInicio(); }).catch(() => {});
     estado = juntar(estado, remoto);
     try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) {}
     await enviarProgresso();
@@ -186,6 +188,7 @@ function ecraInicio() {
         <button class="btn sec grande" data-acao="desafio">⚔️ Desafiar um amigo</button>
       </div>
     </section>
+    ${conta && semCodigo ? `<div class="feedback ko" style="margin-top:16px">🔑 <b>Protege a tua conta:</b> ainda não tens código de recuperação. Sem ele, se te esqueceres da palavra-passe perdes a conta. <button class="link" id="gerar-codigo">Gerar agora</button></div>` : ""}
     <h2>Escolhe uma área</h2>
     <div class="grelha">
       ${Object.entries(CATEGORIAS).map(([id, c]) => {
@@ -204,6 +207,8 @@ function ecraInicio() {
   app.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => ecraCategoria(b.dataset.cat));
   app.querySelector('[data-acao="revisao"]').onclick = () => iniciarQuiz(null, 15, "Treino do dia");
   app.querySelector('[data-acao="maratona"]').onclick = () => iniciarQuiz(null, 20, "Mistura de tudo", true);
+  const gc = document.getElementById("gerar-codigo");
+  if (gc) gc.onclick = () => ecraConta();
   app.querySelector('[data-acao="desafio"]').onclick = () => ecraCriarDesafio();
   app.querySelector('[data-acao="relampago"]').onclick = () => iniciarQuiz(null, 100, "Relâmpago", true, 60);
   window.scrollTo(0, 0);
@@ -401,22 +406,8 @@ function ecraLista(cat) {
 // ---------- Ecrã de conta ----------
 function ecraConta(modo = "entrar") {
   sairSessao();
-  if (conta) {
-    app.innerHTML = `
-      <div class="form-conta">
-        <h1>👤 ${esc(conta.nome)}</h1>
-        <p class="sub" style="margin:0">O teu progresso está a ser guardado na nuvem e conta para o ranking. Podes entrar com esta conta em qualquer dispositivo.</p>
-        <button class="btn" id="ver-ranking">🏆 Ver ranking</button>
-        <button class="btn sec" id="sair-conta">Sair da conta</button>
-      </div>`;
-    document.getElementById("ver-ranking").onclick = () => ecraRanking();
-    document.getElementById("sair-conta").onclick = async () => {
-      clearTimeout(syncTimer); await enviarProgresso().catch(() => {});
-      api("logout", { method: "POST" }).catch(() => {});
-      conta = null; guardarConta(); ecraInicio();
-    };
-    return;
-  }
+  if (conta) return ecraMinhaConta();
+  if (modo === "recuperar") return ecraRecuperar();
   const registo = modo === "criar";
   app.innerHTML = `
     <form class="form-conta" id="form" novalidate>
@@ -428,10 +419,13 @@ function ecraConta(modo = "entrar") {
       <label>Palavra-passe<input id="pass" type="password" autocomplete="${registo ? "new-password" : "current-password"}" minlength="6" required></label>
       <p class="msg-erro" id="msg" role="alert"></p>
       <button class="btn grande" type="submit">${registo ? "Criar conta" : "Entrar"}</button>
+      ${registo ? "" : `<button class="link" type="button" id="esqueci">Esqueci-me da palavra-passe</button>`}
       <button class="link" type="button" id="trocar">${registo ? "Já tenho conta — entrar" : "Ainda não tenho conta — criar"}</button>
     </form>`;
   document.getElementById("nome").focus();
   document.getElementById("trocar").onclick = () => ecraConta(registo ? "entrar" : "criar");
+  const esq = document.getElementById("esqueci");
+  if (esq) esq.onclick = () => ecraConta("recuperar");
   document.getElementById("form").onsubmit = async ev => {
     ev.preventDefault();
     const nome = document.getElementById("nome").value.trim();
@@ -440,9 +434,11 @@ function ecraConta(modo = "entrar") {
     const botao = ev.target.querySelector('[type="submit"]');
     msg.textContent = ""; botao.disabled = true;
     try {
+      let codigo = null;
       if (registo) {
         const r = await api("register", { method: "POST", body: { nome, password, estado } });
         conta = { token: r.token, nome: r.nome };
+        codigo = r.codigo;
       } else {
         const r = await api("login", { method: "POST", body: { nome, password } });
         conta = { token: r.token, nome: r.nome };
@@ -450,12 +446,137 @@ function ecraConta(modo = "entrar") {
       }
       guardarConta(); guardar(); atualizarTopo();
       await enviarProgresso();
-      ecraInicio();
+      codigo ? ecraMostrarCodigo(codigo, true) : ecraInicio();
     } catch (e) {
       msg.textContent = e.message || "Não foi possível ligar ao servidor.";
       botao.disabled = false;
     }
   };
+}
+
+// Mostra o código de recuperação (só aparece uma vez).
+function ecraMostrarCodigo(codigo, contaNova = false) {
+  semCodigo = false;
+  app.innerHTML = `
+    <div class="form-conta">
+      <h1>🔑 ${contaNova ? "Conta criada!" : "Novo código de recuperação"}</h1>
+      <p class="sub" style="margin:0">Guarda este <b>código de recuperação</b> num sítio seguro (tira uma foto ou copia para as notas). Se te esqueceres da palavra-passe, é a única forma de recuperar a conta.</p>
+      <div class="codigo" id="codigo-mostrado">${esc(codigo)}</div>
+      <button class="btn sec" id="copiar-codigo">Copiar código</button>
+      <p class="sub" style="margin:0">⚠️ Não o vamos voltar a mostrar.${contaNova ? "" : " O código antigo deixou de funcionar."}</p>
+      <button class="btn grande" id="ok">Já guardei ✓</button>
+    </div>`;
+  document.getElementById("copiar-codigo").onclick = async ev => {
+    try { await navigator.clipboard.writeText(codigo); ev.target.textContent = "Copiado ✓"; } catch (_) { ev.target.textContent = "Seleciona e copia o código acima"; }
+  };
+  document.getElementById("ok").onclick = () => ecraInicio();
+}
+
+function ecraRecuperar() {
+  app.innerHTML = `
+    <form class="form-conta" id="form" novalidate>
+      <h1>🔑 Recuperar conta</h1>
+      <p class="sub" style="margin:0">Usa o código de recuperação que recebeste ao criar a conta para escolher uma nova palavra-passe.</p>
+      <label>Nome no ranking<input id="nome" autocomplete="username" maxlength="20"></label>
+      <label>Código de recuperação<input id="codigo" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <label>Nova palavra-passe<input id="nova" type="password" autocomplete="new-password" minlength="6"></label>
+      <p class="msg-erro" id="msg" role="alert"></p>
+      <button class="btn grande" type="submit">Mudar palavra-passe</button>
+      <button class="link" type="button" id="voltar">← Voltar a entrar</button>
+      <p class="sub" style="margin:0;font-size:.85rem">Perdeste também o código? Pede ajuda ao administrador do site.</p>
+    </form>`;
+  document.getElementById("nome").focus();
+  document.getElementById("voltar").onclick = () => ecraConta("entrar");
+  document.getElementById("form").onsubmit = async ev => {
+    ev.preventDefault();
+    const msg = document.getElementById("msg");
+    const botao = ev.target.querySelector('[type="submit"]');
+    msg.textContent = ""; botao.disabled = true;
+    try {
+      const r = await api("recuperar", { method: "POST", body: {
+        nome: document.getElementById("nome").value.trim(),
+        codigo: document.getElementById("codigo").value,
+        nova: document.getElementById("nova").value,
+      } });
+      conta = { token: r.token, nome: r.nome };
+      estado = juntar(estado, r.estado);
+      guardarConta(); guardar(); atualizarTopo();
+      await enviarProgresso();
+      ecraMostrarCodigo(r.codigo);
+    } catch (e) {
+      msg.textContent = e.message || "Não foi possível ligar ao servidor.";
+      botao.disabled = false;
+    }
+  };
+}
+
+async function ecraMinhaConta() {
+  app.innerHTML = `
+    <div class="form-conta">
+      <h1>👤 ${esc(conta.nome)}</h1>
+      <p class="sub" style="margin:0">O teu progresso está a ser guardado na nuvem e conta para o ranking. Podes entrar com esta conta em qualquer dispositivo.</p>
+      <div id="aviso-codigo"></div>
+      <button class="btn" id="ver-ranking">🏆 Ver ranking</button>
+
+      <details class="caixa">
+        <summary>🔒 Mudar palavra-passe</summary>
+        <form id="form-pass" novalidate>
+          <label>Palavra-passe atual<input id="atual" type="password" autocomplete="current-password"></label>
+          <label>Nova palavra-passe<input id="nova" type="password" autocomplete="new-password" minlength="6"></label>
+          <p class="msg-erro" id="msg-pass" role="alert"></p>
+          <button class="btn" type="submit">Guardar nova palavra-passe</button>
+        </form>
+      </details>
+
+      <details class="caixa" id="det-codigo">
+        <summary>🔑 Gerar novo código de recuperação</summary>
+        <form id="form-codigo" novalidate>
+          <p class="sub" style="margin:0">O código antigo deixa de funcionar.</p>
+          <label>Palavra-passe<input id="pass-codigo" type="password" autocomplete="current-password"></label>
+          <p class="msg-erro" id="msg-codigo" role="alert"></p>
+          <button class="btn" type="submit">Gerar código</button>
+        </form>
+      </details>
+
+      <button class="btn sec" id="sair-conta">Sair da conta</button>
+    </div>`;
+  document.getElementById("ver-ranking").onclick = () => ecraRanking();
+  document.getElementById("sair-conta").onclick = async () => {
+    clearTimeout(syncTimer); await enviarProgresso().catch(() => {});
+    api("logout", { method: "POST" }).catch(() => {});
+    conta = null; guardarConta(); ecraInicio();
+  };
+  document.getElementById("form-pass").onsubmit = async ev => {
+    ev.preventDefault();
+    const msg = document.getElementById("msg-pass");
+    const botao = ev.target.querySelector('[type="submit"]');
+    msg.textContent = ""; botao.disabled = true;
+    try {
+      await api("conta/password", { method: "POST", body: { atual: document.getElementById("atual").value, nova: document.getElementById("nova").value } });
+      msg.style.color = "var(--certo)"; msg.textContent = "✓ Palavra-passe alterada.";
+      ev.target.reset();
+    } catch (e) { msg.style.color = ""; msg.textContent = e.message; }
+    botao.disabled = false;
+  };
+  document.getElementById("form-codigo").onsubmit = async ev => {
+    ev.preventDefault();
+    const msg = document.getElementById("msg-codigo");
+    const botao = ev.target.querySelector('[type="submit"]');
+    msg.textContent = ""; botao.disabled = true;
+    try {
+      const r = await api("conta/codigo", { method: "POST", body: { password: document.getElementById("pass-codigo").value } });
+      ecraMostrarCodigo(r.codigo);
+    } catch (e) { msg.textContent = e.message; botao.disabled = false; }
+  };
+  // Contas criadas antes desta funcionalidade ainda não têm código.
+  try {
+    const info = await api("conta");
+    const aviso = document.getElementById("aviso-codigo");
+    if (aviso && !info.tem_codigo) {
+      aviso.innerHTML = `<div class="feedback ko">⚠️ <b>A tua conta ainda não tem código de recuperação.</b> Se te esqueceres da palavra-passe, não a vais conseguir recuperar. Gera um agora em baixo.</div>`;
+      document.getElementById("det-codigo").open = true;
+    }
+  } catch (_) {}
 }
 
 // ---------- Ranking ----------

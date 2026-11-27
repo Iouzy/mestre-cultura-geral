@@ -9,6 +9,7 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 - **⚔️ Desafios:** cria um link com 10 perguntas; quem o abrir responde às mesmas perguntas, com as mesmas opções. Ganha quem acertar mais (empate → mais rápido). Funciona sem conta.
 - **🏆 Ranking semanal** (recomeça às segundas-feiras) e rankings de sempre por XP, dominadas e sequência.
 - **Contas** com progresso guardado na nuvem (Cloudflare D1 / SQL) — entra em qualquer dispositivo.
+- **Recuperar conta:** ao criar conta recebe-se um código de recuperação (XXXX-XXXX-XXXX) para definir nova palavra-passe; contas antigas são avisadas para gerar um. Também dá para mudar a palavra-passe.
 - Funciona também sem conta (guarda no navegador); ao criar conta, o progresso passa para a nuvem.
 
 ## Estrutura
@@ -40,6 +41,10 @@ npx wrangler pages dev public --d1 DB=local
 | POST | `/api/register` | `{nome, password, estado?}` → `{token, nome}` |
 | POST | `/api/login` | `{nome, password}` → `{token, nome, estado}` |
 | POST | `/api/logout` | termina a sessão |
+| POST | `/api/recuperar` | `{nome, codigo, nova}` → nova palavra-passe + novo código |
+| GET | `/api/conta` | `{nome, tem_codigo}` |
+| POST | `/api/conta/password` | `{atual, nova}` |
+| POST | `/api/conta/codigo` | `{password}` → novo código de recuperação |
 | GET/PUT | `/api/progress` | lê/guarda o progresso (Bearer token) |
 | GET | `/api/leaderboard?periodo=semana` | top 100 da semana |
 | GET | `/api/leaderboard?ordem=xp\|dominadas\|streak` | top 100 de sempre |
@@ -47,7 +52,13 @@ npx wrangler pages dev public --d1 DB=local
 | GET | `/api/desafio/:id` | perguntas e placar |
 | POST | `/api/desafio/:id/resultado` | `{nome?, certas, total, tempo_ms}` |
 
-Palavras-passe guardadas com PBKDF2-SHA256 + salt.
+Palavras-passe e códigos de recuperação guardados com PBKDF2-SHA256 + salt (nunca em claro).
+
+### Se alguém perder a palavra-passe **e** o código
+Na consola da D1 (Storage & Databases → D1 → mestre-cg → Console) podes apagar o código antigo para a pessoa ser avisada, mas não dá para ver a palavra-passe. A solução é a pessoa criar uma conta nova, ou apagares a conta antiga:
+```sql
+DELETE FROM users WHERE nome = 'NomeDaPessoa';
+```
 
 ## Acrescentar conteúdo
 Em `public/js/data.js`:

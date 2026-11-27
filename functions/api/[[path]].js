@@ -4,6 +4,10 @@
 //   POST /api/register                { nome, password, estado? }   → { token, nome }
 //   POST /api/login                   { nome, password }            → { token, nome, estado }
 //   POST /api/logout                  (Bearer)                      → { ok }
+//   POST /api/recuperar               { nome, codigo, nova }        → { token, nome, estado, codigo }
+//   GET  /api/conta                   (Bearer)                      → { nome, tem_codigo }
+//   POST /api/conta/password          (Bearer) { atual, nova }      → { ok }
+//   POST /api/conta/codigo            (Bearer) { password }         → { codigo }
 //   GET  /api/progress                (Bearer)                      → { nome, estado }
 //   PUT  /api/progress                (Bearer) { estado }           → { ok, ... }
 //   GET  /api/leaderboard             ?periodo=semana|sempre &ordem=xp|dominadas|streak
@@ -21,7 +25,7 @@ const SCHEMA = [
     pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, estado TEXT NOT NULL DEFAULT '{}',
     xp INTEGER NOT NULL DEFAULT 0, dominadas INTEGER NOT NULL DEFAULT 0, respostas INTEGER NOT NULL DEFAULT 0,
     streak INTEGER NOT NULL DEFAULT 0, ultimo_dia TEXT,
-    xp_semana INTEGER NOT NULL DEFAULT 0, semana TEXT,
+    xp_semana INTEGER NOT NULL DEFAULT 0, semana TEXT, recup_hash TEXT, recup_salt TEXT,
     criado_em INTEGER NOT NULL, atualizado INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expira INTEGER NOT NULL)`,
@@ -39,6 +43,8 @@ const SCHEMA = [
 const MIGRACOES = [
   `ALTER TABLE users ADD COLUMN xp_semana INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE users ADD COLUMN semana TEXT`,
+  `ALTER TABLE users ADD COLUMN recup_hash TEXT`,
+  `ALTER TABLE users ADD COLUMN recup_salt TEXT`,
 ];
 
 let schemaPronto = false;
@@ -87,6 +93,26 @@ function igual(a, b) {
   for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 }
+
+// ---------- Código de recuperação ----------
+// 12 caracteres sem letras ambíguas (≈60 bits), mostrado como XXXX-XXXX-XXXX.
+function novoCodigo() {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const c = Array.from(bytes, b => abc[b % abc.length]).join("");
+  return `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
+}
+const normalizarCodigo = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+async function guardarCodigo(db, userId) {
+  const codigo = novoCodigo();
+  const salt = aleatorio(16);
+  const hash = await hashPassword(normalizarCodigo(codigo), salt);
+  await db.prepare("UPDATE users SET recup_hash = ?, recup_salt = ? WHERE id = ?").bind(hash, salt, userId).run();
+  return codigo;
+}
+
+const passwordValida = p => typeof p === "string" && p.length >= 6 && p.length <= 200;
 
 async function criarSessao(db, userId) {
   const token = aleatorio(32);
@@ -149,7 +175,7 @@ export async function onRequest({ request, env, params }) {
       const nome = body?.nome?.trim();
       const password = body?.password;
       if (!validarNome(nome)) return erro("O nome deve ter 3 a 20 caracteres (letras, números, espaço, _ . -).");
-      if (typeof password !== "string" || password.length < 6) return erro("A palavra-passe deve ter pelo menos 6 caracteres.");
+      if (!passwordValida(password)) return erro("A palavra-passe deve ter pelo menos 6 caracteres.");
       const existe = await db.prepare("SELECT id FROM users WHERE nome = ?").bind(nome).first();
       if (existe) return erro("Esse nome já está ocupado.", 409);
 
@@ -165,7 +191,8 @@ export async function onRequest({ request, env, params }) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(nome, hash, salt, texto, r.xp, r.dominadas, r.respostas, r.streak, r.ultimoDia, r.xp, semanaAtual(), agora, agora).run();
       const token = await criarSessao(db, res.meta.last_row_id);
-      return json({ token, nome });
+      const codigo = await guardarCodigo(db, res.meta.last_row_id);
+      return json({ token, nome, codigo });
     }
 
     if (rota === "login" && m === "POST") {
@@ -182,6 +209,43 @@ export async function onRequest({ request, env, params }) {
       const auth = request.headers.get("authorization") || "";
       if (auth.startsWith("Bearer ")) await db.prepare("DELETE FROM sessions WHERE token = ?").bind(auth.slice(7)).run();
       return json({ ok: true });
+    }
+
+    // ----- Recuperar e gerir a conta -----
+    if (rota === "recuperar" && m === "POST") {
+      const body = await lerJson(request);
+      const u = await db.prepare("SELECT * FROM users WHERE nome = ?").bind(body?.nome?.trim() || "").first();
+      const codigo = normalizarCodigo(body?.codigo);
+      const ok = u && u.recup_hash && codigo.length === 12 &&
+        igual(await hashPassword(codigo, u.recup_salt), u.recup_hash);
+      if (!ok) return erro("Nome ou código de recuperação errados.", 401);
+      if (!passwordValida(body?.nova)) return erro("A nova palavra-passe deve ter pelo menos 6 caracteres.");
+      const salt = aleatorio(16);
+      await db.prepare("UPDATE users SET pass_hash = ?, pass_salt = ?, atualizado = ? WHERE id = ?")
+        .bind(await hashPassword(body.nova, salt), salt, Date.now(), u.id).run();
+      await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id).run(); // termina sessões antigas
+      const token = await criarSessao(db, u.id);
+      const novo = await guardarCodigo(db, u.id); // o código usado deixa de valer
+      return json({ token, nome: u.nome, estado: JSON.parse(u.estado || "{}"), codigo: novo });
+    }
+
+    if (partes[0] === "conta") {
+      const u = await utilizadorDoPedido(request, db);
+      if (!u) return erro("Sessão inválida. Entra outra vez.", 401);
+      if (partes.length === 1 && m === "GET") return json({ nome: u.nome, tem_codigo: !!u.recup_hash });
+      const body = await lerJson(request);
+      if (partes[1] === "password" && m === "POST") {
+        if (!igual(await hashPassword(String(body?.atual || ""), u.pass_salt), u.pass_hash)) return erro("A palavra-passe atual está errada.", 401);
+        if (!passwordValida(body?.nova)) return erro("A nova palavra-passe deve ter pelo menos 6 caracteres.");
+        const salt = aleatorio(16);
+        await db.prepare("UPDATE users SET pass_hash = ?, pass_salt = ?, atualizado = ? WHERE id = ?")
+          .bind(await hashPassword(body.nova, salt), salt, Date.now(), u.id).run();
+        return json({ ok: true });
+      }
+      if (partes[1] === "codigo" && m === "POST") {
+        if (!igual(await hashPassword(String(body?.password || ""), u.pass_salt), u.pass_hash)) return erro("Palavra-passe errada.", 401);
+        return json({ codigo: await guardarCodigo(db, u.id) });
+      }
     }
 
     // ----- Progresso -----
