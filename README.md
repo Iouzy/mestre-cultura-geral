@@ -14,6 +14,11 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 - **Recuperar conta:** ao criar conta recebe-se um código de recuperação (XXXX-XXXX-XXXX) para definir nova palavra-passe; contas antigas são avisadas para gerar um. Também dá para mudar a palavra-passe.
 - Funciona também sem conta (guarda no navegador); ao criar conta, o progresso passa para a nuvem.
 
+## Novidades
+- **Estatísticas pessoais** (`#/estatisticas`): calendário de atividade, revisões previstas para 14 dias, força da memória, desempenho por área e treino dos pontos fracos.
+- **App instalável e sem internet**: depois da primeira visita, o site abre sem rede.
+- **Links de desafio com pré-visualização**: "Rita desafia-te: 10 perguntas de Geografia".
+
 ## Estrutura
 ```
 public/                 site estático (HTML, CSS, JS)
@@ -21,6 +26,9 @@ public/                 site estático (HTML, CSS, JS)
   js/factos.js          frases de facto e contexto extra para cada tema
   js/app.js             lógica, router, sincronização e ranking
   js/icones.js          ícones SVG (Lucide, licença ISC)
+  js/portugues.js       português correto nas perguntas geradas (artigos e contrações)
+  sw.js, manifest.webmanifest   funciona sem internet e instala-se como app
+functions/_middleware.js     pré-visualização dos links de desafio (WhatsApp, etc.)
 functions/api/[[path]].js   API (Cloudflare Pages Functions)
 schema.sql              tabelas SQL (a API cria-as sozinha)
 ```

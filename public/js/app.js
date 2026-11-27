@@ -157,7 +157,17 @@ function juntar(a, b) {
   }
   const recente = (a.ultimoDia || "") >= (b.ultimoDia || "") ? a : b;
   return { prog, xp: Math.max(a.xp || 0, b.xp || 0), streak: recente.streak || 0, ultimoDia: recente.ultimoDia || null,
-           licoes: { ...(a.licoes || {}), ...(b.licoes || {}) } };
+           licoes: { ...(a.licoes || {}), ...(b.licoes || {}) },
+           melhor: Math.max(a.melhor || 0, b.melhor || 0, a.streak || 0, b.streak || 0),
+           dias: juntarDias(a.dias, b.dias) };
+}
+function juntarDias(a = {}, b = {}) {
+  const r = { ...a };
+  for (const [d, v] of Object.entries(b)) {
+    const u = r[d];
+    r[d] = u ? { r: Math.max(u.r, v.r), c: Math.max(u.c, v.c), xp: Math.max(u.xp, v.xp) } : v;
+  }
+  return r;
 }
 
 // Volta a desenhar o ecrã atual sem mexer no foco (só ecrãs que mostram progresso).
@@ -211,7 +221,7 @@ function atualizarTopo() {
 }
 
 function marcarNav(r) {
-  for (const [id, nome] of [["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
+  for (const [id, nome] of [["nav-estatisticas", "estatisticas"], ["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
     const a = document.getElementById(id);
     if (r === nome) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
@@ -251,8 +261,10 @@ function escolher(cat, n) {
 
 function registar(p, certo) {
   const r = estado.prog[p.id] || { caixa: 0, certas: 0, erradas: 0 };
-  if (certo) { r.caixa = Math.min(r.caixa + 1, INTERVALOS_DIAS.length - 1); r.certas++; estado.xp += 10 + r.caixa * 2; }
-  else { r.caixa = 0; r.erradas++; estado.xp += 1; }
+  let ganho;
+  if (certo) { r.caixa = Math.min(r.caixa + 1, INTERVALOS_DIAS.length - 1); r.certas++; ganho = 10 + r.caixa * 2; }
+  else { r.caixa = 0; r.erradas++; ganho = 1; }
+  estado.xp += ganho;
   r.proxima = Date.now() + INTERVALOS_DIAS[r.caixa] * DIA;
   estado.prog[p.id] = r;
 
@@ -261,8 +273,17 @@ function registar(p, certo) {
     estado.streak = estado.ultimoDia === ontem() ? estado.streak + 1 : 1;
     estado.ultimoDia = d;
   }
+  estado.melhor = Math.max(estado.melhor || 0, estado.streak);
+  anotarDia({ r: 1, c: certo ? 1 : 0, xp: ganho });
   guardar();
   atualizarTopo();
+}
+
+// Registo por dia (para as estatísticas): respostas, certas e XP.
+function anotarDia({ r = 0, c = 0, xp = 0 }) {
+  estado.dias = estado.dias || {};
+  const dia = estado.dias[hoje()] || (estado.dias[hoje()] = { r: 0, c: 0, xp: 0 });
+  dia.r += r; dia.c += c; dia.xp += xp;
 }
 
 // ---------- Lições ----------
@@ -332,6 +353,7 @@ function rota() {
     case "licoes": return CATEGORIAS[a] ? ecraLicoes(a) : ecraNaoEncontrado();
     case "ler": return CATEGORIAS[a] ? ecraLista(a) : ecraNaoEncontrado();
     case "ranking": return ecraRanking();
+    case "estatisticas": return ecraEstatisticas();
     case "conta":
       if (conta) return ecraMinhaConta();
       if (a === "recuperar") return ecraRecuperar();
@@ -536,7 +558,7 @@ function mostrarPergunta() {
     <h1 class="pergunta">${esc(p.q)}</h1>
     ${nota ? `<p class="nota">${nota}</p>` : ""}
     <ul class="opcoes">
-      ${sessao.opcoes.map((o, k) => `<li><button class="opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}"><span class="tecla" aria-hidden="true">${k + 1}</span><span>${esc(o)}</span></button></li>`).join("")}
+      ${sessao.opcoes.map((o, k) => `<li><button class="opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}"><span class="tecla" aria-hidden="true">${k + 1}</span><span>${esc(maiuscula(o))}</span></button></li>`).join("")}
     </ul>
     <div id="fb" aria-live="polite"></div>`, { titulo: sessao.nome, sessao: true });
   main.querySelectorAll(".opcao").forEach(b => b.onclick = () => responder(+b.dataset.k));
@@ -581,7 +603,7 @@ function responder(k) {
     <div class="feedback">
       ${certo
         ? `<p class="estado ok">${icone("circle-check")}Certo.</p>`
-        : `<p class="estado ko">${icone("circle-x")}Errado. <span>A resposta certa é ${esc(p.a)}.</span></p>`}
+        : `<p class="estado ko">${icone("circle-x")}Errado. <span>A resposta certa é ${esc(maiuscula(p.a))}.</span></p>`}
       ${facto ? `<p class="facto">${esc(facto)}</p>` : ""}
       ${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}
       ${volta ? `<p class="volta">${icone("repeat")}Vais ver esta outra vez no fim${s.licao ? ", até acertares" : ""}.</p>` : ""}
@@ -612,7 +634,7 @@ function listaRever(erros, tituloSecao = "Para rever") {
   if (!erros.length) return "";
   return `<section class="secao" aria-labelledby="h-rever"><h2 id="h-rever">${tituloSecao}</h2><ul class="rever">${erros.map(p => {
     const facto = factoDe(p);
-    return `<li><p class="q">${esc(p.q)}</p><p class="a">${esc(p.a)}</p>${facto ? `<p class="porque">${esc(facto)}</p>` : ""}${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</li>`;
+    return `<li><p class="q">${esc(p.q)}</p><p class="a">${esc(maiuscula(p.a))}</p>${facto ? `<p class="porque">${esc(facto)}</p>` : ""}${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</li>`;
   }).join("")}</ul></section>`;
 }
 
@@ -689,7 +711,7 @@ function ecraEstudo(licao) {
     <p class="sub">A seguir vais responder a perguntas sobre estes ${plural(licao.perguntas.length, "facto", "factos")}.</p>
     <ul class="factos">${licao.perguntas.map(p => {
       const facto = factoDe(p);
-      return `<li><p class="frase">${facto ? esc(facto) : `${esc(p.q)} <strong>${esc(p.a)}</strong>`}</p>${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</li>`;
+      return `<li><p class="frase">${facto ? esc(facto) : `${esc(p.q)} <strong>${esc(maiuscula(p.a))}</strong>`}</p>${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</li>`;
     }).join("")}</ul>
     <div class="acao-fixa">
       <button class="btn grande" type="button" id="voltar">Voltar às lições</button>
@@ -710,6 +732,7 @@ function terminarLicao(s) {
   estado.licoes = estado.licoes || {};
   estado.licoes[licao.id] = true;
   estado.xp += 15; // bónus por concluir a lição
+  anotarDia({ xp: 15 });
   guardar(); atualizarTopo();
   const seguinte = proximaLicao(licao.cat) || proximaLicao();
   render(`
@@ -756,7 +779,7 @@ function mostrarCartao() {
             <span class="dica">Pensa na resposta e toca para virar o cartão.</span>
           </span>
           <span class="face tras" id="tras" aria-hidden="true">
-            <span class="resposta">${esc(p.a)}</span>
+            <span class="resposta">${esc(maiuscula(p.a))}</span>
             ${facto ? `<span class="porque">${esc(facto)}</span>` : ""}
             ${p.e ? `<span class="porque">${esc(p.e)}</span>` : ""}
           </span>
@@ -816,7 +839,7 @@ function ecraLista(cat) {
       const [classe, rotulo] = cx >= CAIXA_DOMINADA ? ["dominado", "Dominado"] : cx >= 0 ? ["visto", "Já visto"] : ["", "Ainda não visto"];
       const facto = factoDe(p);
       return `<li><i class="ponto ${classe}" aria-hidden="true"></i><div>
-        <p class="frase"><span class="so-leitor">${rotulo}. </span>${facto ? esc(facto) : `${esc(p.q)} <strong>${esc(p.a)}</strong>`}</p>
+        <p class="frase"><span class="so-leitor">${rotulo}. </span>${facto ? esc(facto) : `${esc(p.q)} <strong>${esc(maiuscula(p.a))}</strong>`}</p>
         ${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</div></li>`;
     }).join("")}</ul>`, { titulo: `Apontamentos de ${c.nome}` });
   document.getElementById("testar").onclick = () => iniciarQuiz(cat, 10, c.nome);
@@ -1039,6 +1062,216 @@ async function ecraMinhaConta() {
     }
   } catch (_) {}
 }
+
+// ---------- Estatísticas ----------
+const ROTULO_CAIXA = ["A aprender", "Volta amanhã", "Volta em 3 dias", "Volta numa semana", "Volta em 16 dias", "Volta em 35 dias", "Volta em 90 dias"];
+const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const dataCurta = d => `${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
+
+function calcularEstatisticas() {
+  let certas = 0, erradas = 0;
+  const caixas = Array(INTERVALOS_DIAS.length).fill(0);
+  const porCat = {};
+  for (const id of Object.keys(CATEGORIAS)) porCat[id] = { certas: 0, erradas: 0 };
+  const fracos = [];
+  for (const [id, r] of Object.entries(estado.prog)) {
+    const p = BANCO_POR_ID.get(id);
+    if (!p) continue;
+    certas += r.certas || 0; erradas += r.erradas || 0;
+    caixas[Math.min(r.caixa || 0, caixas.length - 1)]++;
+    porCat[p.cat].certas += r.certas || 0; porCat[p.cat].erradas += r.erradas || 0;
+    if (r.erradas && (r.caixa || 0) < CAIXA_DOMINADA) fracos.push({ p, r, peso: r.erradas * 2 - (r.certas || 0) - (r.caixa || 0) });
+  }
+  fracos.sort((a, b) => b.peso - a.peso || b.r.erradas - a.r.erradas);
+
+  // Revisões previstas para os próximos 14 dias (o índice 0 inclui as atrasadas).
+  const meiaNoite = new Date(); meiaNoite.setHours(0, 0, 0, 0);
+  const previsao = Array(14).fill(0);
+  for (const r of Object.values(estado.prog)) {
+    const i = Math.max(0, Math.floor((r.proxima - meiaNoite.getTime()) / DIA));
+    if (i < 14) previsao[i]++;
+  }
+  const dias = estado.dias || {};
+  const diasAtivos = Object.values(dias).filter(d => d.r > 0).length;
+  return { certas, erradas, respostas: certas + erradas, caixas, porCat, fracos, previsao, dias, diasAtivos };
+}
+
+function blocoCalendario(dias) {
+  const SEMANAS = 26;
+  const fim = new Date(hoje() + "T00:00:00Z");
+  const segunda = d => (d.getUTCDay() + 6) % 7;   // 0 = segunda
+  const inicio = new Date(fim.getTime() - ((SEMANAS - 1) * 7 + segunda(fim)) * DIA);
+  const nivel = n => !n ? 0 : n < 10 ? 1 : n < 25 ? 2 : n < 50 ? 3 : 4;
+  const celulas = [];
+  const meses = [];
+  let total = 0, ativos = 0;
+  for (let t = inicio.getTime(), col = 0; t <= fim.getTime(); t += DIA) {
+    const d = new Date(t);
+    const chave = d.toISOString().slice(0, 10);
+    const v = dias[chave];
+    const n = v ? v.r : 0;
+    total += n; if (n) ativos++;
+    if (segunda(d) === 0 && d.getUTCDate() <= 7) meses.push({ col: Math.floor((t - inicio.getTime()) / DIA / 7), nome: MESES[d.getUTCMonth()] });
+    const dica = n ? `${dataCurta(d)}: ${plural(n, "resposta", "respostas")}, ${pct(v.c, n)}% certas` : `${dataCurta(d)}: sem atividade`;
+    celulas.push(`<span class="dia n${nivel(n)}" data-dica="${dica}"></span>`);
+  }
+  const primeiro = Object.keys(dias).sort()[0];
+  return `
+    <figure class="grafico">
+      <div class="calendario-scroll">
+        <div class="calendario" role="img" aria-label="Calendário das últimas ${SEMANAS} semanas: ${plural(ativos, "dia", "dias")} com atividade e ${plural(total, "resposta", "respostas")}.">
+          <div class="cal-meses" aria-hidden="true">${meses.map(m => `<span style="grid-column:${m.col + 1}">${m.nome}</span>`).join("")}</div>
+          <div class="cal-dias" aria-hidden="true"><span style="grid-row:1">seg</span><span style="grid-row:3">qua</span><span style="grid-row:5">sex</span></div>
+          <div class="cal-grelha">${celulas.join("")}</div>
+        </div>
+      </div>
+      <figcaption class="legenda-grafico">
+        <span>Menos</span><span class="dia n0"></span><span class="dia n1"></span><span class="dia n2"></span><span class="dia n3"></span><span class="dia n4"></span><span>Mais</span>
+        ${primeiro ? `<span class="nota-grafico">Registo diário desde ${dataCurta(new Date(primeiro + "T00:00:00Z"))}.</span>` : ""}
+      </figcaption>
+    </figure>`;
+}
+
+function blocoPrevisao(previsao) {
+  const max = Math.max(1, ...previsao);
+  const nomeDia = i => {
+    if (i === 0) return "Hoje";
+    if (i === 1) return "Amanhã";
+    const d = new Date(); d.setDate(d.getDate() + i);
+    return `${DIAS_SEMANA[d.getDay()]} ${d.getDate()}`;
+  };
+  return `
+    <figure class="grafico">
+      <div class="barras" aria-hidden="true">
+        ${previsao.map((n, i) => `<div class="coluna" data-dica="${nomeDia(i)}: ${plural(n, "pergunta", "perguntas")}${i === 0 ? " (inclui as atrasadas)" : ""}">
+          ${n && (i === 0 || n === max) ? `<span class="valor">${fmt(n)}</span>` : ""}
+          <span class="barra-v${i === 0 ? " hoje" : ""}" style="height:${n ? Math.max(4, n / max * 100) : 0}%"></span>
+        </div>`).join("")}
+      </div>
+      <div class="eixo" aria-hidden="true">${previsao.map((_, i) => `<span>${i % 2 === 0 ? nomeDia(i).split(" ")[0] : ""}</span>`).join("")}</div>
+      <details class="tabela-grafico"><summary>Ver em tabela</summary>
+        <table class="tabela"><thead><tr><th scope="col">Dia</th><th class="n" scope="col">Perguntas</th></tr></thead>
+        <tbody>${previsao.map((n, i) => `<tr><td>${nomeDia(i)}</td><td class="n">${fmt(n)}</td></tr>`).join("")}</tbody></table>
+      </details>
+    </figure>`;
+}
+
+function blocoMemoria(caixas) {
+  const total = caixas.reduce((a, b) => a + b, 0);
+  if (!total) return `<p class="sub">Ainda não respondeste a nenhuma pergunta.</p>`;
+  return `
+    <figure class="grafico">
+      <div class="memoria" role="img" aria-label="${caixas.map((n, i) => `${ROTULO_CAIXA[i]}: ${n}`).join(", ")}.">
+        ${caixas.map((n, i) => n ? `<span class="seg c${i}" style="flex-grow:${n}" data-dica="${ROTULO_CAIXA[i]}: ${plural(n, "pergunta", "perguntas")} (${pct(n, total)}%)"></span>` : "").join("")}
+      </div>
+      <ul class="legenda-memoria">
+        ${caixas.map((n, i) => `<li><span class="amostra c${i}" aria-hidden="true"></span><span>${ROTULO_CAIXA[i]}</span><span class="num">${fmt(n)}</span></li>`).join("")}
+      </ul>
+    </figure>`;
+}
+
+function ecraEstatisticas() {
+  const e = calcularEstatisticas();
+  const g = progressoCat(null);
+  const lic = LICOES.filter(licaoFeita).length;
+  if (!e.respostas) {
+    render(`
+      <h1 class="titulo">As tuas estatísticas</h1>
+      <p class="sub">Ainda não há nada para mostrar. Responde a algumas perguntas e volta aqui para veres o teu progresso, a tua memória e os teus pontos fracos.</p>
+      <div class="botoes" style="margin-top:28px"><button class="btn principal grande" type="button" id="comecar">${icone("play")}Começar perguntas</button></div>`,
+      { titulo: "Estatísticas" });
+    document.getElementById("comecar").onclick = () => iniciarQuiz(null, 15, "Treino do dia");
+    return;
+  }
+  const areas = Object.entries(CATEGORIAS).map(([id, c]) => {
+    const pc = progressoCat(id), x = e.porCat[id], n = x.certas + x.erradas;
+    return { id, nome: c.nome, dominadas: pc.dominadas, total: pc.total, respostas: n, acerto: pct(x.certas, n), pct: pc.pct };
+  });
+  const comDados = areas.filter(a => a.respostas >= 10).sort((a, b) => b.acerto - a.acerto);
+  const forte = comDados[0], fraca = comDados.length > 1 ? comDados[comDados.length - 1] : null;
+  const ativo = estado.ultimoDia === hoje() || estado.ultimoDia === ontem();
+  const numeros = [
+    ["Respostas", fmt(e.respostas)],
+    ["Acerto", `${pct(e.certas, e.respostas)}%`],
+    ["Dominadas", `${fmt(g.dominadas)}<small> de ${fmt(g.total)}</small>`],
+    ["Sequência", `${fmt(ativo ? estado.streak : 0)}<small> ${(ativo ? estado.streak : 0) === 1 ? "dia" : "dias"}</small>`],
+    ["Melhor sequência", `${fmt(Math.max(estado.melhor || 0, estado.streak || 0))}<small> dias</small>`],
+    ["Lições", `${fmt(lic)}<small> de ${fmt(LICOES.length)}</small>`],
+  ];
+  render(`
+    <h1 class="titulo">As tuas estatísticas</h1>
+    <p class="sub">${forte ? `O teu ponto forte é ${esc(forte.nome)}, com ${forte.acerto}% de acerto.${fraca && fraca.id !== forte.id ? ` Onde mais erras é em ${esc(fraca.nome)} (${fraca.acerto}%).` : ""}` : "Responde a mais perguntas para descobrires os teus pontos fortes."}</p>
+
+    <dl class="numeros">${numeros.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join("")}</dl>
+
+    <section class="secao" aria-labelledby="h-atividade">
+      <h2 id="h-atividade">Atividade</h2>
+      <p class="sub pequeno">Cada quadrado é um dia. Quanto mais claro, mais perguntas respondeste.</p>
+      ${blocoCalendario(e.dias)}
+    </section>
+
+    <section class="secao" aria-labelledby="h-previsao">
+      <h2 id="h-previsao">Revisões nos próximos 14 dias</h2>
+      <p class="sub pequeno">Quantas perguntas vão voltar em cada dia, para não as esqueceres.</p>
+      ${blocoPrevisao(e.previsao)}
+    </section>
+
+    <section class="secao" aria-labelledby="h-memoria">
+      <h2 id="h-memoria">A força da tua memória</h2>
+      <p class="sub pequeno">Cada vez que acertas, a pergunta volta mais tarde. Quanto mais à direita, mais firme está na memória.</p>
+      ${blocoMemoria(e.caixas)}
+    </section>
+
+    <section class="secao" aria-labelledby="h-areas-e">
+      <h2 id="h-areas-e">Por área</h2>
+      <table class="tabela tabela-areas">
+        <caption class="so-leitor">Desempenho por área</caption>
+        <thead><tr><th scope="col">Área</th><th class="n" scope="col">Dominadas</th><th class="n" scope="col">Acerto</th></tr></thead>
+        <tbody>${areas.map(a => `<tr><th scope="row"><a href="#/area/${a.id}">${esc(a.nome)}</a>${barra(a.pct)}</th>
+          <td class="n">${fmt(a.dominadas)} <span class="sub">de ${fmt(a.total)}</span></td>
+          <td class="n">${a.respostas ? `${a.acerto}%` : `<span class="sub">sem dados</span>`}</td></tr>`).join("")}</tbody>
+      </table>
+    </section>
+
+    <section class="secao" aria-labelledby="h-fracos">
+      <h2 id="h-fracos">Pontos fracos</h2>
+      ${e.fracos.length ? `
+        <p class="sub pequeno">As perguntas que mais te custam e ainda não dominas.</p>
+        <div class="botoes" style="margin-top:16px"><button class="btn principal grande" type="button" id="treinar-fracos">${icone("dumbbell")}Treinar os pontos fracos (${fmt(Math.min(e.fracos.length, 15))})</button></div>
+        <ul class="rever">${e.fracos.slice(0, 8).map(({ p, r }) => `<li><p class="q">${esc(p.q)}</p><p class="a">${esc(maiuscula(p.a))}</p>
+          <p class="porque">Erraste ${plural(r.erradas, "vez", "vezes")}${r.certas ? `, acertaste ${plural(r.certas, "vez", "vezes")}` : ""}.</p></li>`).join("")}</ul>`
+        : `<p class="sub">Não tens pontos fracos neste momento. Tudo o que erraste já foi corrigido.</p>`}
+    </section>`, { titulo: "Estatísticas" });
+  const tf = document.getElementById("treinar-fracos");
+  if (tf) tf.onclick = treinarPontosFracos;
+}
+
+function treinarPontosFracos() {
+  const lista = calcularEstatisticas().fracos.slice(0, 15).map(f => f.p);
+  if (!lista.length) return irPara("estatisticas");
+  novaSessao({ nome: "Pontos fracos", perguntas: baralhar(lista), recomecar: treinarPontosFracos });
+  mostrarPergunta();
+}
+
+// Dica que segue o rato nos gráficos (a mesma informação está em texto para leitores de ecrã).
+const dica = document.createElement("div");
+dica.className = "dica-grafico";
+dica.setAttribute("aria-hidden", "true");
+document.body.appendChild(dica);
+main.addEventListener("pointerover", e => {
+  const alvo = e.target.closest && e.target.closest("[data-dica]");
+  if (!alvo) { dica.classList.remove("visivel"); return; }
+  dica.textContent = alvo.dataset.dica;
+  const r = alvo.getBoundingClientRect();
+  dica.classList.add("visivel");
+  const w = dica.offsetWidth;
+  dica.style.left = `${Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2))}px`;
+  dica.style.top = `${Math.max(8, r.top - dica.offsetHeight - 8)}px`;
+});
+main.addEventListener("pointerleave", () => dica.classList.remove("visivel"));
+window.addEventListener("scroll", () => dica.classList.remove("visivel"), { passive: true });
 
 // ---------- Ranking ----------
 const VISTAS_RANKING = [
@@ -1350,7 +1583,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ---------- Arranque ----------
-document.getElementById("nav-ranking").innerHTML = `${icone("trophy")}<span class="rotulo">Ranking</span>`;
 atualizarBotaoConta();
 atualizarTopo();
 // Links antigos de desafio (?d=ID) passam a #/desafio/ID.
@@ -1359,3 +1591,24 @@ if (desafioNoLink) history.replaceState(null, "", location.pathname + "#/desafio
 rota();
 silencioso = false;
 carregarDaNuvem();
+
+// Funcionar sem internet e poder instalar como app.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+let pedidoInstalar = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  pedidoInstalar = e;
+  if (document.getElementById("btn-instalar")) return;
+  document.getElementById("btn-reset").insertAdjacentHTML("beforebegin",
+    `<button class="botao-texto" type="button" id="btn-instalar">Instalar como app</button>`);
+  document.getElementById("btn-instalar").onclick = async () => {
+    if (!pedidoInstalar) return;
+    pedidoInstalar.prompt();
+    await pedidoInstalar.userChoice.catch(() => {});
+    pedidoInstalar = null;
+    document.getElementById("btn-instalar")?.remove();
+  };
+});
+window.addEventListener("appinstalled", () => document.getElementById("btn-instalar")?.remove());
