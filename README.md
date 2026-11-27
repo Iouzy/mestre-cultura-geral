@@ -19,7 +19,8 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 public/                 site estático (HTML, CSS, JS)
   js/data.js, data2.js  todas as perguntas
   js/factos.js          frases de facto e contexto extra para cada tema
-  js/app.js             lógica, sincronização e ranking
+  js/app.js             lógica, router, sincronização e ranking
+  js/icones.js          ícones SVG (Lucide, licença ISC)
 functions/api/[[path]].js   API (Cloudflare Pages Functions)
 schema.sql              tabelas SQL (a API cria-as sozinha)
 ```

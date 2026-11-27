@@ -1,7 +1,7 @@
 # Plano: redesenho profissional do Mestre da Cultura Geral
 
-Documento de passagem para uma nova sessão continuar o trabalho.
-Lê-o todo antes de mexer em código.
+> **Estado: concluído.** O novo `app.js`, `index.html` e `style.css` já estão em `public/` e passaram todos os testes da secção 5.
+> A pasta `redesenho/` foi removida. Este documento fica como referência das decisões de design e das regras a manter.
 
 ---
 
