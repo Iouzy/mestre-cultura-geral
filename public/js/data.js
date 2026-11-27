@@ -463,11 +463,11 @@ const QUESTOES = [
 function construirBanco() {
   const banco = [];
   const vistos = new Set();
-  const add = (cat, q, a, erradas, e, fonte, inv = false) => {
+  const add = (cat, q, a, erradas, e, fonte, inv = false, par = null) => {
     const id = hash(cat + "|" + q);
     if (vistos.has(id)) return; // evita perguntas repetidas
     vistos.add(id);
-    banco.push({ id, cat, q, a, erradas, e: e || "", fonte, inv });
+    banco.push({ id, cat, q, a, erradas, e: e || "", fonte, inv, par });
   };
 
   QUESTOES.forEach(([cat, q, a, erradas, e]) => add(cat, q, a, erradas, e, "manual"));
@@ -475,12 +475,12 @@ function construirBanco() {
   TABELAS.forEach(t => {
     const valoresB = [...new Set(t.itens.map(i => i[1]))];
     const valoresA = [...new Set(t.itens.map(i => i[0]))];
-    t.itens.forEach(([A, B]) => {
+    t.itens.forEach(([A, B, info]) => {
       const poolB = (t.opcoesFixas || valoresB).filter(v => v !== B);
-      add(t.cat, t.q(A), B, { pool: poolB }, "", t.id);
+      add(t.cat, t.q(A), B, { pool: poolB }, info || "", t.id, false, [A, B]);
       if (t.inv) {
         const poolA = valoresA.filter(v => v !== A);
-        add(t.cat, t.inv(B), A, { pool: poolA }, `${A} → ${B}`, t.id, true);
+        add(t.cat, t.inv(B), A, { pool: poolA }, info || "", t.id, true, [A, B]);
       }
     });
   });

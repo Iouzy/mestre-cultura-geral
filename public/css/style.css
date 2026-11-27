@@ -91,6 +91,28 @@ h2 { margin: 28px 0 12px; font-size: 1.2rem; }
 .feedback.ko { border-color: var(--errado); }
 .acoes { margin-top: 16px; display: flex; justify-content: flex-end; gap: 10px; }
 
+/* Feedback e botão fixo */
+.facto { margin: 8px 0 0; color: var(--texto); opacity: .92; }
+.facto.volta { color: #fcd34d; }
+.acoes.fixas {
+  position: sticky; bottom: 0; z-index: 4;
+  margin: 12px -22px -22px; padding: 14px 22px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, rgba(30,35,66,0), var(--card) 35%);
+  border-radius: 0 0 var(--raio) var(--raio);
+}
+main > .acoes.fixas { margin: 16px 0 0; padding: 14px 0 calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, rgba(15,18,34,0), var(--bg) 35%); }
+.dica-tecla { font-size: .75rem; font-weight: 600; opacity: .7; border: 1px solid rgba(255,255,255,.4); border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+@media (hover: none) { .dica-tecla { display: none; } }
+
+/* Lições */
+.modo.destaque { border-color: var(--acento); background: linear-gradient(135deg, rgba(124,92,255,.25), var(--card)); }
+.pill.feita { border-color: var(--certo); color: #86efac; }
+.factos { display: grid; gap: 10px; }
+.facto-card { background: var(--card); border: 1px solid var(--borda); border-left: 4px solid var(--acento2); border-radius: 12px; padding: 14px 16px; }
+.facto-frase { margin: 0; font-size: 1.1rem; font-weight: 700; line-height: 1.4; }
+.facto-q { margin: 0 0 4px; color: var(--suave); }
+.facto-extra { margin: 6px 0 0; color: var(--suave); line-height: 1.5; }
+
 /* Flashcards */
 .flash { perspective: 1000px; cursor: pointer; min-height: 240px; }
 .flash-inner { position: relative; min-height: 240px; transition: transform .5s; transform-style: preserve-3d; }
@@ -154,5 +176,8 @@ a.btn { text-decoration: none; display: inline-block; color: var(--texto); }
   .tabela .esconder { display: none; }
   .logo span { display: none; }
   .pergunta-card { padding: 16px; }
+  .acoes.fixas { margin: 12px -16px -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .acoes.fixas .btn { flex: 1; }
+  .opcao { padding: 12px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -81,7 +81,8 @@ function juntar(a, b) {
     if (!ra || n(rb) > n(ra) || (n(rb) === n(ra) && (rb.proxima || 0) > (ra.proxima || 0))) prog[id] = rb;
   }
   const recente = (a.ultimoDia || "") >= (b.ultimoDia || "") ? a : b;
-  return { prog, xp: Math.max(a.xp || 0, b.xp || 0), streak: recente.streak || 0, ultimoDia: recente.ultimoDia || null };
+  return { prog, xp: Math.max(a.xp || 0, b.xp || 0), streak: recente.streak || 0, ultimoDia: recente.ultimoDia || null,
+           licoes: { ...(a.licoes || {}), ...(b.licoes || {}) } };
 }
 
 async function carregarDaNuvem() {
@@ -182,7 +183,8 @@ function ecraInicio() {
       <p><b>Título atual:</b> ${titulo(nivel)} · Dominas <b>${g.dominadas}</b> de ${g.total} (${g.pct}%)</p>
       <div class="barra"><i style="width:${g.pct}%"></i></div>
       <div class="botoes">
-        <button class="btn grande" data-acao="revisao">🔁 Treino do dia ${g.devidas ? `(${g.devidas} para rever)` : ""}</button>
+        <button class="btn grande" data-acao="aprender">📘 Continuar a aprender</button>
+        <button class="btn sec grande" data-acao="revisao">🔁 Treino do dia ${g.devidas ? `(${g.devidas} para rever)` : ""}</button>
         <button class="btn sec grande" data-acao="relampago">⚡ Relâmpago 60s</button>
         <button class="btn sec grande" data-acao="maratona">🌐 Mistura de tudo</button>
         <button class="btn sec grande" data-acao="desafio">⚔️ Desafiar um amigo</button>
@@ -202,9 +204,10 @@ function ecraInicio() {
       }).join("")}
     </div>
     <h2>Como funciona</h2>
-    <p class="sub">Cada pergunta acertada sobe de "caixa" e volta só daqui a 1, 3, 7, 16, 35 e 90 dias. Cada erro volta ao início. Uma pergunta conta como <b>dominada</b> quando a acertas 3 vezes seguidas em dias diferentes. Faz o <b>Treino do dia</b> todos os dias e mantém a 🔥 sequência.</p>
+    <p class="sub"><b>1. Aprende</b> com as lições: lês alguns factos com explicação e testas-te logo a seguir. <b>2. Revê</b> todos os dias no Treino do dia: o que já sabes volta cada vez mais espaçado e o que erras volta depressa. É a combinação que os estudos mostram funcionar melhor (recordação ativa + repetição espaçada).<br><br>Cada pergunta acertada sobe de "caixa" e volta só daqui a 1, 3, 7, 16, 35 e 90 dias. Cada erro volta ao início. Uma pergunta conta como <b>dominada</b> quando a acertas 3 vezes seguidas em dias diferentes. Faz o <b>Treino do dia</b> todos os dias e mantém a 🔥 sequência.</p>
   `;
   app.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => ecraCategoria(b.dataset.cat));
+  app.querySelector('[data-acao="aprender"]').onclick = () => { const l = proximaLicao(); l ? ecraEstudo(l) : ecraInicio(); };
   app.querySelector('[data-acao="revisao"]').onclick = () => iniciarQuiz(null, 15, "Treino do dia");
   app.querySelector('[data-acao="maratona"]').onclick = () => iniciarQuiz(null, 20, "Mistura de tudo", true);
   const gc = document.getElementById("gerar-codigo");
@@ -224,6 +227,7 @@ function ecraCategoria(cat) {
     <p class="sub">${p.total} perguntas · ${p.dominadas} dominadas · ${p.vistas} já vistas · ${p.devidas} para rever</p>
     <div class="barra" style="margin-bottom:20px"><i style="width:${p.pct}%"></i></div>
     <div class="modos">
+      <button class="modo destaque" data-m="aprender"><b>📘 Aprender (lições)</b><span>Lê 6 factos com explicação e depois testa-te logo. A melhor forma de aprender coisas novas.</span></button>
       <button class="modo" data-m="quiz"><b>📝 Quiz (10 perguntas)</b><span>Escolha múltipla, com explicação depois de cada resposta.</span></button>
       <button class="modo" data-m="longo"><b>🏋️ Treino intenso (25)</b><span>Para avançar rápido nesta área.</span></button>
       <button class="modo" data-m="flash"><b>🃏 Cartões de estudo</b><span>Vê a pergunta, pensa, vira o cartão e diz se sabias.</span></button>
@@ -231,6 +235,7 @@ function ecraCategoria(cat) {
     </div>
     <div class="acoes" style="justify-content:flex-start"><button class="btn sec" id="voltar">← Voltar</button></div>
   `;
+  app.querySelector('[data-m="aprender"]').onclick = () => ecraLicoes(cat);
   app.querySelector('[data-m="quiz"]').onclick = () => iniciarQuiz(cat, 10, c.nome);
   app.querySelector('[data-m="longo"]').onclick = () => iniciarQuiz(cat, 25, c.nome);
   app.querySelector('[data-m="flash"]').onclick = () => iniciarFlash(cat);
@@ -245,7 +250,7 @@ let sessao = null;
 function iniciarQuiz(cat, n, nome, aleatorio = false, segundos = 0) {
   const perguntas = aleatorio && !segundos ? baralhar(escolher(cat, BANCO.length)).slice(0, n) : escolher(cat, n);
   if (!perguntas.length) return ecraInicio();
-  sessao = { cat, nome, perguntas, i: 0, certas: 0, erros: [], respondida: false, segundos, fim: segundos ? Date.now() + segundos * 1000 : 0 };
+  sessao = { cat, nome, perguntas, i: 0, certas: 0, feitas: 0, erros: [], respondida: false, segundos, fim: segundos ? Date.now() + segundos * 1000 : 0 };
   if (segundos) sessao.timer = setInterval(tick, 250);
   mostrarPergunta();
 }
@@ -270,7 +275,7 @@ function mostrarPergunta() {
     </div>
     ${sessao.segundos ? "" : `<div class="barra" style="margin-bottom:14px"><i style="width:${sessao.i / sessao.perguntas.length * 100}%"></i></div>`}
     <div class="pergunta-card">
-      <span class="etiqueta">${CATEGORIAS[p.cat].icone} ${CATEGORIAS[p.cat].nome}${estado.prog[p.id] ? "" : " · nova"}</span>
+      <span class="etiqueta">${CATEGORIAS[p.cat].icone} ${CATEGORIAS[p.cat].nome}${p.repeticao ? " · 🔁 outra vez" : estado.prog[p.id] ? "" : " · nova"}</span>
       <p class="pergunta">${esc(p.q)}</p>
       <div class="opcoes">
         ${sessao.opcoes.map((o, k) => `<button class="opcao" data-k="${k}"><span class="tecla">${k + 1}</span><span>${esc(o)}</span></button>`).join("")}
@@ -293,8 +298,17 @@ function responder(k) {
   const p = sessao.perguntas[sessao.i];
   const escolhida = sessao.opcoes[k];
   const certo = escolhida === p.a;
-  registar(p, certo);
-  if (certo) sessao.certas++; else sessao.erros.push(p);
+  if (!p.repeticao) {
+    registar(p, certo);
+    sessao.feitas = (sessao.feitas || 0) + 1;
+    if (certo) sessao.certas++; else sessao.erros.push(p);
+  }
+  // Erros voltam no fim da sessão (nas lições, até acertares).
+  let volta = false;
+  if (!certo && !sessao.desafio && !sessao.segundos && (sessao.licao || !p.repeticao)) {
+    sessao.perguntas.push({ ...p, repeticao: true });
+    volta = true;
+  }
 
   app.querySelectorAll(".opcao").forEach((b, j) => {
     b.disabled = true;
@@ -305,12 +319,15 @@ function responder(k) {
   if (sessao.segundos) { setTimeout(avancar, certo ? 350 : 1100); return; }
 
   const fb = document.getElementById("fb");
+  const facto = factoDe(p);
   fb.innerHTML = `
     <div class="feedback ${certo ? "ok" : "ko"}">
       ${certo ? "✅ <b>Certo!</b>" : `❌ <b>Resposta certa:</b> ${esc(p.a)}`}
-      ${p.e ? `<br>${esc(p.e)}` : ""}
+      ${facto ? `<p class="facto">💡 ${esc(facto)}</p>` : ""}
+      ${p.e ? `<p class="facto">${esc(p.e)}</p>` : ""}
+      ${volta ? `<p class="facto volta">🔁 Vais ver esta outra vez no fim${sessao.licao ? ", até acertares" : ""}.</p>` : ""}
     </div>
-    <div class="acoes"><button class="btn" id="seguinte">${sessao.i + 1 < sessao.perguntas.length ? "Seguinte →" : "Ver resultado"}</button></div>
+    <div class="acoes fixas"><button class="btn grande" id="seguinte">${sessao.i + 1 < sessao.perguntas.length ? "Seguinte →" : "Ver resultado"} <span class="dica-tecla">Enter</span></button></div>
   `;
   document.getElementById("seguinte").onclick = avancar;
   document.getElementById("seguinte").focus({ preventScroll: true });
@@ -324,8 +341,9 @@ function avancar() {
 
 function mostrarResultado() {
   if (sessao.desafio) return terminarDesafio();
+  if (sessao.licao) return terminarLicao();
   const feitas = sessao.i + (sessao.respondida && sessao.i < sessao.perguntas.length ? 1 : 0);
-  const n = Math.min(feitas, sessao.perguntas.length);
+  const n = sessao.feitas != null ? sessao.feitas : Math.min(feitas, sessao.perguntas.length);
   const pct = n ? Math.round(sessao.certas / n * 100) : 0;
   const msg = pct >= 90 ? "Brutal! 🏆" : pct >= 70 ? "Muito bem! 💪" : pct >= 50 ? "Bom caminho! 📈" : "Os erros são onde se aprende. 🔁";
   app.innerHTML = `
@@ -339,7 +357,7 @@ function mostrarResultado() {
         <button class="btn sec" id="inicio">Início</button>
       </div>
       ${sessao.erros.length ? `<div class="lista-erros"><p class="sub" style="margin:0">Para fixar:</p>
-        ${sessao.erros.map(p => `<div>${esc(p.q)}<br><b>${esc(p.a)}</b>${p.e ? ` — <span style="color:var(--suave)">${esc(p.e)}</span>` : ""}</div>`).join("")}</div>` : ""}
+        ${sessao.erros.map(itemFixar).join("")}</div>` : ""}
     </div>
   `;
   const { cat, nome, perguntas, segundos } = sessao;
@@ -347,8 +365,133 @@ function mostrarResultado() {
   document.getElementById("denovo").onclick = () => segundos ? iniciarQuiz(null, 100, nome, true, segundos) : iniciarQuiz(cat, perguntas.length, nome);
   document.getElementById("inicio").onclick = ecraInicio;
   const be = document.getElementById("erros");
-  if (be) be.onclick = () => { sessao = { cat, nome: nome + " · erros", perguntas: baralhar(erros), i: 0, certas: 0, erros: [], segundos: 0 }; mostrarPergunta(); };
+  if (be) be.onclick = () => { sessao = { cat, nome: nome + " · erros", perguntas: baralhar(erros), i: 0, certas: 0, feitas: 0, erros: [], segundos: 0 }; mostrarPergunta(); };
   window.scrollTo(0, 0);
+}
+
+// ---------- Lições ----------
+const TAMANHO_LICAO = 6;
+const TITULO_FONTE = Object.fromEntries(TABELAS.map(t => [t.id, t.titulo]));
+
+// Lições por categoria: perguntas (sem as inversas) agrupadas por tema, em blocos de 6.
+const LICOES = (() => {
+  const lista = [];
+  for (const cat of Object.keys(CATEGORIAS)) {
+    const porFonte = new Map();
+    for (const p of BANCO) {
+      if (p.cat !== cat || p.inv) continue;
+      if (!porFonte.has(p.fonte)) porFonte.set(p.fonte, []);
+      porFonte.get(p.fonte).push(p);
+    }
+    for (const [fonte, ps] of porFonte) {
+      const partes = Math.ceil(ps.length / TAMANHO_LICAO);
+      for (let i = 0; i < partes; i++) {
+        lista.push({
+          id: `${cat}|${fonte}|${i}`, cat, fonte, parte: i + 1, partes,
+          titulo: fonte === "manual" ? "Essenciais" : TITULO_FONTE[fonte] || fonte,
+          perguntas: ps.slice(i * TAMANHO_LICAO, (i + 1) * TAMANHO_LICAO),
+        });
+      }
+    }
+  }
+  return lista;
+})();
+const licaoFeita = l => !!(estado.licoes && estado.licoes[l.id]);
+
+// Próxima lição: alterna entre áreas para variar (1.ª lição de cada área, depois a 2.ª...).
+function proximaLicao(cat = null) {
+  const pendentes = LICOES.filter(l => !licaoFeita(l) && (!cat || l.cat === cat));
+  if (!pendentes.length) return null;
+  if (cat) return pendentes[0];
+  const porCat = {};
+  pendentes.forEach(l => (porCat[l.cat] = porCat[l.cat] || []).push(l));
+  const feitasPorCat = c => LICOES.filter(l => l.cat === c && licaoFeita(l)).length;
+  const cats = Object.keys(porCat).sort((a, b) => feitasPorCat(a) - feitasPorCat(b));
+  return porCat[cats[0]][0];
+}
+
+function ecraLicoes(cat) {
+  sairSessao();
+  const c = CATEGORIAS[cat];
+  const minhas = LICOES.filter(l => l.cat === cat);
+  const feitas = minhas.filter(licaoFeita).length;
+  const temas = [...new Set(minhas.map(l => l.fonte))];
+  app.innerHTML = `
+    <h1>📘 ${c.icone} ${c.nome}</h1>
+    <p class="sub">${feitas} de ${minhas.length} lições concluídas. Cada lição: lês ${TAMANHO_LICAO} factos e respondes logo a seguir.</p>
+    <div class="barra" style="margin-bottom:16px"><i style="width:${Math.round(feitas / minhas.length * 100)}%"></i></div>
+    <div class="botoes" style="margin-bottom:8px">
+      ${feitas < minhas.length ? `<button class="btn grande" id="proxima">▶️ Próxima lição</button>` : `<p>🎉 Concluíste todas as lições desta área! Agora mantém tudo fresco com o Treino do dia.</p>`}
+      <button class="btn sec" id="voltar">← Voltar</button>
+    </div>
+    ${temas.map(f => {
+      const ls = minhas.filter(l => l.fonte === f);
+      return `<h2>${esc(ls[0].titulo)} <span class="sub" style="font-size:.9rem">(${ls.filter(licaoFeita).length}/${ls.length})</span></h2>
+        <div class="pill-row">${ls.map(l => `<button class="pill ${licaoFeita(l) ? "feita" : ""}" data-l="${esc(l.id)}">${licaoFeita(l) ? "✓ " : ""}Parte ${l.parte}</button>`).join("")}</div>`;
+    }).join("")}`;
+  const prox = document.getElementById("proxima");
+  if (prox) prox.onclick = () => ecraEstudo(proximaLicao(cat));
+  document.getElementById("voltar").onclick = () => ecraCategoria(cat);
+  app.querySelectorAll("[data-l]").forEach(b => b.onclick = () => ecraEstudo(LICOES.find(l => l.id === b.dataset.l)));
+  window.scrollTo(0, 0);
+}
+
+function cartaoFacto(p) {
+  const facto = factoDe(p);
+  return `<div class="facto-card">
+    ${facto ? `<p class="facto-frase">${esc(facto)}</p>` : `<p class="facto-q">${esc(p.q)}</p><p class="facto-frase">${esc(p.a)}</p>`}
+    ${p.e ? `<p class="facto-extra">${esc(p.e)}</p>` : ""}
+  </div>`;
+}
+
+function ecraEstudo(licao) {
+  sairSessao();
+  const c = CATEGORIAS[licao.cat];
+  app.innerHTML = `
+    <div class="quiz-topo"><span>📘 ${c.icone} ${c.nome} · ${esc(licao.titulo)}${licao.partes > 1 ? ` · parte ${licao.parte}/${licao.partes}` : ""}</span><span>Passo 1 de 2: ler</span></div>
+    <h1>Lê com atenção</h1>
+    <p class="sub">Tenta lembrar-te de cada um. A seguir vais responder a perguntas sobre estes ${licao.perguntas.length} factos.</p>
+    <div class="factos">${licao.perguntas.map(cartaoFacto).join("")}</div>
+    <div class="acoes fixas"><button class="btn sec" id="voltar">← Lições</button><button class="btn grande" id="testar">Já li — testar-me →</button></div>`;
+  document.getElementById("voltar").onclick = () => ecraLicoes(licao.cat);
+  document.getElementById("testar").onclick = () => {
+    sessao = { licao, cat: licao.cat, nome: `Lição · ${licao.titulo}`, perguntas: baralhar(licao.perguntas), i: 0, certas: 0, feitas: 0, erros: [], respondida: false, segundos: 0 };
+    mostrarPergunta();
+  };
+  window.scrollTo(0, 0);
+}
+
+function terminarLicao() {
+  const { licao, certas, feitas, erros } = sessao;
+  estado.licoes = estado.licoes || {};
+  estado.licoes[licao.id] = true;
+  estado.xp += 15; // bónus por concluir a lição
+  guardar(); atualizarTopo();
+  const seguinte = proximaLicao(licao.cat) || proximaLicao();
+  sairSessao();
+  app.innerHTML = `
+    <div class="resultado">
+      <p class="sub">${esc(licao.titulo)}${licao.partes > 1 ? ` · parte ${licao.parte}/${licao.partes}` : ""}</p>
+      <h1>✅ Lição concluída! <span style="font-size:1rem">+15 XP</span></h1>
+      <p>Acertaste <b>${certas}/${feitas}</b> à primeira${erros.length ? " e repetiste as outras até acertar" : " — perfeito"}.</p>
+      <p class="sub">Estes factos vão voltar no <b>Treino do dia</b> amanhã e depois cada vez mais espaçados, para não os esqueceres.</p>
+      <div class="botoes">
+        ${seguinte ? `<button class="btn grande" id="seguinte-licao">▶️ Próxima lição${seguinte.cat !== licao.cat ? ` (${CATEGORIAS[seguinte.cat].nome})` : ""}</button>` : ""}
+        <button class="btn sec" id="lista">📘 Lições de ${CATEGORIAS[licao.cat].nome}</button>
+        <button class="btn sec" id="inicio">Início</button>
+      </div>
+      ${erros.length ? `<div class="lista-erros"><p class="sub" style="margin:0">Os que custaram mais:</p>${erros.map(itemFixar).join("")}</div>` : ""}
+    </div>`;
+  const s2 = document.getElementById("seguinte-licao");
+  if (s2) s2.onclick = () => ecraEstudo(seguinte);
+  document.getElementById("lista").onclick = () => ecraLicoes(licao.cat);
+  document.getElementById("inicio").onclick = ecraInicio;
+  window.scrollTo(0, 0);
+}
+
+function itemFixar(p) {
+  const facto = factoDe(p);
+  return `<div>${esc(p.q)}<br><b>${esc(p.a)}</b>${facto ? `<br><span style="color:var(--suave)">💡 ${esc(facto)}</span>` : ""}${p.e ? `<br><span style="color:var(--suave)">${esc(p.e)}</span>` : ""}</div>`;
 }
 
 // ---------- Cartões ----------
@@ -364,7 +507,7 @@ function mostrarCartao() {
     <div class="flash" id="cartao" tabindex="0">
       <div class="flash-inner">
         <div class="face">${esc(p.q)}</div>
-        <div class="face tras"><div>${esc(p.a)}${p.e ? `<small>${esc(p.e)}</small>` : ""}</div></div>
+        <div class="face tras"><div>${esc(p.a)}${factoDe(p) ? `<small>${esc(factoDe(p))}</small>` : ""}${p.e ? `<small>${esc(p.e)}</small>` : ""}</div></div>
       </div>
     </div>
     <div class="acoes" id="acoes-flash" style="visibility:hidden">
@@ -778,7 +921,7 @@ function ecraResultadosDesafio(desafio, resultados, meu = null, erros = []) {
         <button class="btn sec" id="inicio">Início</button>
       </div>
       ${erros.length ? `<div class="lista-erros"><p class="sub" style="margin:0">Para fixar:</p>
-        ${erros.map(p => `<div>${esc(p.q)}<br><b>${esc(p.a)}</b>${p.e ? ` — <span style="color:var(--suave)">${esc(p.e)}</span>` : ""}</div>`).join("")}</div>` : ""}
+        ${erros.map(itemFixar).join("")}</div>` : ""}
     </div>`;
   ligarPartilha(desafio.id);
   document.getElementById("novo").onclick = () => { limparUrl(); ecraCriarDesafio(); };

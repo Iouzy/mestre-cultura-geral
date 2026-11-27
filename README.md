@@ -4,6 +4,8 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 
 ## Funcionalidades
 - **2800+ perguntas** em 15 áreas, com explicação em cada resposta: Geografia, História, Ciências, Corpo Humano, Animais, Pessoas Famosas, Arte & Literatura, Entretenimento, Desporto, Psicologia, Psiquiatria, Portugal, Mitologia & Religião, Línguas & Palavras, Economia & Política.
+- **📘 Lições (modo Aprender):** lês 6 factos com explicação e respondes logo a seguir; os erros repetem até acertares. Depois entram na repetição espaçada.
+- **Feedback que ensina:** cada resposta mostra uma frase de facto e contexto (o "porquê"); os erros voltam no fim da sessão.
 - **Repetição espaçada (Leitner):** acertas → volta daqui a 1, 3, 7, 16, 35, 90 dias. Erras → volta ao início.
 - **Modos:** Quiz, Treino intenso, Cartões de estudo, Ler tudo, Treino do dia, Relâmpago 60s, Mistura de tudo.
 - **⚔️ Desafios:** cria um link com 10 perguntas; quem o abrir responde às mesmas perguntas, com as mesmas opções. Ganha quem acertar mais (empate → mais rápido). Funciona sem conta.
@@ -16,6 +18,7 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 ```
 public/                 site estático (HTML, CSS, JS)
   js/data.js, data2.js  todas as perguntas
+  js/factos.js          frases de facto e contexto extra para cada tema
   js/app.js             lógica, sincronização e ranking
 functions/api/[[path]].js   API (Cloudflare Pages Functions)
 schema.sql              tabelas SQL (a API cria-as sozinha)
