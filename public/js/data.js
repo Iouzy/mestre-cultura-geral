@@ -23,7 +23,7 @@ const CATEGORIAS = {
 const TABELAS = [
   {
     id: "capitais", cat: "geografia", titulo: "Capitais do mundo",
-    q: a => `Qual é a capital de ${a}?`,
+    q: a => `${a}: qual é a capital?`,
     inv: b => `${b} é a capital de que país?`,
     itens: [
       ["Portugal","Lisboa"],["Espanha","Madrid"],["França","Paris"],["Alemanha","Berlim"],["Itália","Roma"],
@@ -462,8 +462,12 @@ const QUESTOES = [
 // ------- Construção da base de perguntas -------
 function construirBanco() {
   const banco = [];
-  const add = (cat, q, a, erradas, e, fonte) => {
-    banco.push({ id: hash(cat + "|" + q), cat, q, a, erradas, e: e || "", fonte });
+  const vistos = new Set();
+  const add = (cat, q, a, erradas, e, fonte, inv = false) => {
+    const id = hash(cat + "|" + q);
+    if (vistos.has(id)) return; // evita perguntas repetidas
+    vistos.add(id);
+    banco.push({ id, cat, q, a, erradas, e: e || "", fonte, inv });
   };
 
   QUESTOES.forEach(([cat, q, a, erradas, e]) => add(cat, q, a, erradas, e, "manual"));
@@ -476,7 +480,7 @@ function construirBanco() {
       add(t.cat, t.q(A), B, { pool: poolB }, "", t.id);
       if (t.inv) {
         const poolA = valoresA.filter(v => v !== A);
-        add(t.cat, t.inv(B), A, { pool: poolA }, `${A} → ${B}`, t.id);
+        add(t.cat, t.inv(B), A, { pool: poolA }, `${A} → ${B}`, t.id, true);
       }
     });
   });

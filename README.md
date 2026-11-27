@@ -3,17 +3,18 @@
 Site para aprender **tudo**: geografia, capitais, história, ciências, corpo humano, animais, pessoas famosas, arte e literatura, entretenimento, desporto, psicologia, psiquiatria e Portugal.
 
 ## Funcionalidades
-- **786 perguntas** em 12 áreas, com explicação em cada resposta.
+- **2800+ perguntas** em 15 áreas, com explicação em cada resposta: Geografia, História, Ciências, Corpo Humano, Animais, Pessoas Famosas, Arte & Literatura, Entretenimento, Desporto, Psicologia, Psiquiatria, Portugal, Mitologia & Religião, Línguas & Palavras, Economia & Política.
 - **Repetição espaçada (Leitner):** acertas → volta daqui a 1, 3, 7, 16, 35, 90 dias. Erras → volta ao início.
 - **Modos:** Quiz, Treino intenso, Cartões de estudo, Ler tudo, Treino do dia, Relâmpago 60s, Mistura de tudo.
+- **⚔️ Desafios:** cria um link com 10 perguntas; quem o abrir responde às mesmas perguntas, com as mesmas opções. Ganha quem acertar mais (empate → mais rápido). Funciona sem conta.
+- **🏆 Ranking semanal** (recomeça às segundas-feiras) e rankings de sempre por XP, dominadas e sequência.
 - **Contas** com progresso guardado na nuvem (Cloudflare D1 / SQL) — entra em qualquer dispositivo.
-- **🏆 Ranking** por XP, perguntas dominadas e sequência de dias.
 - Funciona também sem conta (guarda no navegador); ao criar conta, o progresso passa para a nuvem.
 
 ## Estrutura
 ```
 public/                 site estático (HTML, CSS, JS)
-  js/data.js            todas as perguntas
+  js/data.js, data2.js  todas as perguntas
   js/app.js             lógica, sincronização e ranking
 functions/api/[[path]].js   API (Cloudflare Pages Functions)
 schema.sql              tabelas SQL (a API cria-as sozinha)
@@ -40,7 +41,11 @@ npx wrangler pages dev public --d1 DB=local
 | POST | `/api/login` | `{nome, password}` → `{token, nome, estado}` |
 | POST | `/api/logout` | termina a sessão |
 | GET/PUT | `/api/progress` | lê/guarda o progresso (Bearer token) |
-| GET | `/api/leaderboard?ordem=xp\|dominadas\|streak` | top 100 |
+| GET | `/api/leaderboard?periodo=semana` | top 100 da semana |
+| GET | `/api/leaderboard?ordem=xp\|dominadas\|streak` | top 100 de sempre |
+| POST | `/api/desafio` | cria um desafio → `{id}` |
+| GET | `/api/desafio/:id` | perguntas e placar |
+| POST | `/api/desafio/:id/resultado` | `{nome?, certas, total, tempo_ms}` |
 
 Palavras-passe guardadas com PBKDF2-SHA256 + salt.
 

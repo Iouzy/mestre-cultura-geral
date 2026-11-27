@@ -91,7 +91,7 @@ async function carregarDaNuvem() {
     try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) {}
     await enviarProgresso();
     atualizarTopo();
-    if (!sessao) ecraInicio();
+    if (!sessao && !desafioNoLink) ecraInicio();
   } catch (e) {
     if (e.status === 401) { conta = null; guardarConta(); }
     infoSync("⚠️ Não foi possível ligar à nuvem agora.");
@@ -183,6 +183,7 @@ function ecraInicio() {
         <button class="btn grande" data-acao="revisao">🔁 Treino do dia ${g.devidas ? `(${g.devidas} para rever)` : ""}</button>
         <button class="btn sec grande" data-acao="relampago">⚡ Relâmpago 60s</button>
         <button class="btn sec grande" data-acao="maratona">🌐 Mistura de tudo</button>
+        <button class="btn sec grande" data-acao="desafio">⚔️ Desafiar um amigo</button>
       </div>
     </section>
     <h2>Escolhe uma área</h2>
@@ -203,6 +204,7 @@ function ecraInicio() {
   app.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => ecraCategoria(b.dataset.cat));
   app.querySelector('[data-acao="revisao"]').onclick = () => iniciarQuiz(null, 15, "Treino do dia");
   app.querySelector('[data-acao="maratona"]').onclick = () => iniciarQuiz(null, 20, "Mistura de tudo", true);
+  app.querySelector('[data-acao="desafio"]').onclick = () => ecraCriarDesafio();
   app.querySelector('[data-acao="relampago"]').onclick = () => iniciarQuiz(null, 100, "Relâmpago", true, 60);
   window.scrollTo(0, 0);
 }
@@ -252,8 +254,9 @@ function tick() {
 
 function mostrarPergunta() {
   const p = sessao.perguntas[sessao.i];
-  sessao.opcoes = opcoesPara(p);
+  sessao.opcoes = p.opcoesFixas || opcoesPara(p);
   sessao.respondida = false;
+  sessao.t0 = Date.now();
   const total = sessao.segundos ? "∞" : sessao.perguntas.length;
   app.innerHTML = `
     <div class="quiz-topo">
@@ -269,16 +272,18 @@ function mostrarPergunta() {
       </div>
       <div id="fb"></div>
     </div>
-    <div class="acoes"><button class="btn sec" id="sair">Terminar</button></div>
+    ${sessao.desafio ? "" : `<div class="acoes"><button class="btn sec" id="sair">Terminar</button></div>`}
   `;
   app.querySelectorAll(".opcao").forEach(b => b.onclick = () => responder(+b.dataset.k));
-  app.querySelector("#sair").onclick = () => { clearInterval(sessao.timer); mostrarResultado(); };
+  const sair = app.querySelector("#sair");
+  if (sair) sair.onclick = () => { clearInterval(sessao.timer); mostrarResultado(); };
   if (sessao.segundos) tick();
 }
 
 function responder(k) {
   if (sessao.respondida) return;
   sessao.respondida = true;
+  sessao.tempo = (sessao.tempo || 0) + (Date.now() - sessao.t0);
   const p = sessao.perguntas[sessao.i];
   const escolhida = sessao.opcoes[k];
   const certo = escolhida === p.a;
@@ -312,6 +317,7 @@ function avancar() {
 }
 
 function mostrarResultado() {
+  if (sessao.desafio) return terminarDesafio();
   const feitas = sessao.i + (sessao.respondida && sessao.i < sessao.perguntas.length ? 1 : 0);
   const n = Math.min(feitas, sessao.perguntas.length);
   const pct = n ? Math.round(sessao.certas / n * 100) : 0;
@@ -375,7 +381,7 @@ function mostrarCartao() {
 
 // ---------- Ler tudo ----------
 function ecraLista(cat) {
-  const lista = BANCO.filter(p => p.cat === cat && !p.q.includes("corresponde a que") && !p.q.includes("é a capital de que país"));
+  const lista = BANCO.filter(p => p.cat === cat && !p.inv);
   app.innerHTML = `
     <h1>${CATEGORIAS[cat].icone} ${CATEGORIAS[cat].nome} — apontamentos</h1>
     <p class="sub">${lista.length} factos. Lê, depois testa-te.</p>
@@ -452,34 +458,215 @@ function ecraConta(modo = "entrar") {
 }
 
 // ---------- Ranking ----------
-async function ecraRanking(ordem = "xp") {
+async function ecraRanking(vista = "semana") {
   sairSessao();
-  const tabs = [["xp", "⭐ XP"], ["dominadas", "🧠 Dominadas"], ["streak", "🔥 Sequência"]];
+  const tabs = [["semana", "📅 Esta semana"], ["xp", "⭐ XP total"], ["dominadas", "🧠 Dominadas"], ["streak", "🔥 Sequência"]];
   app.innerHTML = `
     <h1>🏆 Ranking</h1>
-    <p class="sub">${conta ? `Estás a jogar como <b>${esc(conta.nome)}</b>.` : `<button class="link" id="criar">Cria uma conta</button> para apareceres aqui.`}</p>
-    <div class="pill-row">${tabs.map(([k, t]) => `<button class="pill ${k === ordem ? "ativo" : ""}" data-o="${k}">${t}</button>`).join("")}</div>
+    <p class="sub">${conta ? `Estás a jogar como <b>${esc(conta.nome)}</b>.` : `<button class="link" id="criar">Cria uma conta</button> para apareceres aqui.`}
+      ${vista === "semana" ? "<br>O ranking semanal recomeça todas as segundas-feiras — qualquer pessoa pode ganhar!" : ""}</p>
+    <div class="pill-row">${tabs.map(([k, t]) => `<button class="pill ${k === vista ? "ativo" : ""}" data-o="${k}">${t}</button>`).join("")}</div>
     <div id="lista"><p class="sub">A carregar…</p></div>`;
   app.querySelectorAll("[data-o]").forEach(b => b.onclick = () => ecraRanking(b.dataset.o));
   const c = document.getElementById("criar");
   if (c) c.onclick = () => ecraConta("criar");
   if (conta) { clearTimeout(syncTimer); await enviarProgresso(); }
   try {
-    const { top } = await api("leaderboard?ordem=" + ordem);
+    const semanal = vista === "semana";
+    const { top } = await api(semanal ? "leaderboard?periodo=semana" : "leaderboard?ordem=" + vista);
     const lista = document.getElementById("lista");
     if (!lista) return;
-    if (!top.length) { lista.innerHTML = `<p class="sub">Ainda ninguém no ranking. Sê o primeiro!</p>`; return; }
+    if (!top.length) { lista.innerHTML = `<p class="sub">${semanal ? "Ninguém jogou ainda esta semana. Joga agora e fica em 1.º!" : "Ainda ninguém no ranking. Sê o primeiro!"}</p>`; return; }
     const medalha = i => ["🥇", "🥈", "🥉"][i] || i + 1;
     lista.innerHTML = `<table class="tabela">
-      <thead><tr><th class="pos">#</th><th>Nome</th><th class="num">XP</th><th class="num">Dominadas</th><th class="num esconder">Respostas</th><th class="num">🔥</th></tr></thead>
+      <thead><tr><th class="pos">#</th><th>Nome</th><th class="num">${semanal ? "XP semana" : "XP"}</th><th class="num">Dominadas</th><th class="num esconder">Respostas</th><th class="num">🔥</th></tr></thead>
       <tbody>${top.map((u, i) => `<tr class="${conta && u.nome.toLowerCase() === conta.nome.toLowerCase() ? "eu" : ""}">
-        <td class="pos">${medalha(i)}</td><td>${esc(u.nome)}</td><td class="num">${u.xp}</td><td class="num">${u.dominadas}</td>
+        <td class="pos">${medalha(i)}</td><td>${esc(u.nome)}</td><td class="num">${semanal ? u.xp_semana : u.xp}</td><td class="num">${u.dominadas}</td>
         <td class="num esconder">${u.respostas}</td><td class="num">${u.streak}</td></tr>`).join("")}</tbody></table>`;
   } catch (e) {
     const lista = document.getElementById("lista");
     if (lista) lista.innerHTML = `<p class="msg-erro">Não foi possível carregar o ranking (${esc(e.message)}).</p>`;
   }
   window.scrollTo(0, 0);
+}
+
+// ---------- Desafios entre amigos ----------
+const BANCO_POR_ID = new Map(BANCO.map(p => [p.id, p]));
+const CHAVE_NOME = "mestre-cg-nome";
+const PERGUNTAS_DESAFIO = 10;
+
+function nomeGuardado() {
+  if (conta) return conta.nome;
+  try { return localStorage.getItem(CHAVE_NOME) || ""; } catch (_) { return ""; }
+}
+function lembrarNome(nome) {
+  try { localStorage.setItem(CHAVE_NOME, nome); } catch (_) {}
+}
+const campoNome = () => conta ? "" : `<label class="campo-nome">O teu nome<input id="nome-desafio" maxlength="20" value="${esc(nomeGuardado())}" placeholder="ex.: Rita"></label>`;
+function lerNome(msg) {
+  if (conta) return conta.nome;
+  const nome = (document.getElementById("nome-desafio")?.value || "").trim();
+  if (nome.length < 3) { msg.textContent = "Escreve um nome com pelo menos 3 letras."; return null; }
+  lembrarNome(nome);
+  return nome;
+}
+const linkDesafio = id => `${location.origin}${location.pathname}?d=${id}`;
+const fmtTempo = ms => (ms / 1000).toFixed(1).replace(".", ",") + " s";
+
+function ecraCriarDesafio(catEscolhida = "") {
+  sairSessao();
+  app.innerHTML = `
+    <div class="form-conta" style="max-width:640px">
+      <h1>⚔️ Desafiar um amigo</h1>
+      <p class="sub" style="margin:0">Escolhe o tema. Vais receber um link: tu e quem o abrir respondem às <b>mesmas ${PERGUNTAS_DESAFIO} perguntas</b>. Ganha quem acertar mais — em caso de empate, quem for mais rápido.</p>
+      <div class="pill-row">
+        <button class="pill ${catEscolhida ? "" : "ativo"}" data-c="">🌐 Tudo misturado</button>
+        ${Object.entries(CATEGORIAS).map(([id, c]) => `<button class="pill ${id === catEscolhida ? "ativo" : ""}" data-c="${id}">${c.icone} ${c.nome}</button>`).join("")}
+      </div>
+      ${campoNome()}
+      <p class="msg-erro" id="msg" role="alert"></p>
+      <button class="btn grande" id="criar">Criar desafio</button>
+    </div>`;
+  app.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
+    const nome = document.getElementById("nome-desafio")?.value;
+    if (nome !== undefined) lembrarNome(nome.trim());
+    ecraCriarDesafio(b.dataset.c);
+  });
+  document.getElementById("criar").onclick = async ev => {
+    const msg = document.getElementById("msg");
+    const nome = lerNome(msg);
+    if (!nome) return;
+    ev.target.disabled = true;
+    const lista = baralhar(catEscolhida ? BANCO.filter(p => p.cat === catEscolhida) : BANCO).slice(0, PERGUNTAS_DESAFIO);
+    try {
+      const { id } = await api("desafio", { method: "POST", body: { nome, cat: catEscolhida || null, perguntas: lista.map(p => ({ id: p.id, opcoes: opcoesPara(p) })) } });
+      ecraDesafioCriado(id);
+    } catch (e) {
+      msg.textContent = e.message || "Não foi possível criar o desafio.";
+      ev.target.disabled = false;
+    }
+  };
+  window.scrollTo(0, 0);
+}
+
+function botoesPartilha(id) {
+  const link = linkDesafio(id);
+  const texto = `Desafio-te no Mestre da Cultura Geral! Consegues bater-me? ${link}`;
+  return `
+    <div class="link-desafio"><input id="link" readonly value="${esc(link)}" aria-label="Link do desafio"><button class="btn mini" id="copiar">Copiar</button></div>
+    <div class="botoes">
+      ${navigator.share ? `<button class="btn sec" id="partilhar">📤 Partilhar</button>` : ""}
+      <a class="btn sec" href="https://wa.me/?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+    </div>`;
+}
+function ligarPartilha(id) {
+  const link = linkDesafio(id);
+  document.getElementById("copiar").onclick = async ev => {
+    try { await navigator.clipboard.writeText(link); } catch (_) { const i = document.getElementById("link"); i.select(); document.execCommand("copy"); }
+    ev.target.textContent = "Copiado ✓";
+  };
+  const p = document.getElementById("partilhar");
+  if (p) p.onclick = () => navigator.share({ title: "Mestre da Cultura Geral", text: "Desafio-te! Consegues bater-me?", url: link }).catch(() => {});
+}
+
+function ecraDesafioCriado(id) {
+  app.innerHTML = `
+    <div class="form-conta" style="max-width:640px">
+      <h1>✅ Desafio criado!</h1>
+      <p class="sub" style="margin:0">Envia este link a quem quiseres desafiar (podes enviar a várias pessoas — ficam todas no mesmo placar).</p>
+      ${botoesPartilha(id)}
+      <button class="btn grande" id="jogar">▶️ Jogar agora a minha vez</button>
+    </div>`;
+  ligarPartilha(id);
+  document.getElementById("jogar").onclick = () => ecraDesafio(id, true);
+}
+
+async function ecraDesafio(id, comecarJa = false) {
+  sairSessao();
+  app.innerHTML = `<p class="sub">A carregar desafio…</p>`;
+  let dados;
+  try { dados = await api("desafio/" + encodeURIComponent(id)); }
+  catch (e) {
+    app.innerHTML = `<div class="resultado"><h1>😕 Desafio não encontrado</h1><p class="sub">${esc(e.message)}</p><button class="btn" id="inicio">Ir para o início</button></div>`;
+    document.getElementById("inicio").onclick = () => { limparUrl(); ecraInicio(); };
+    return;
+  }
+  const { desafio, resultados } = dados;
+  const eu = nomeGuardado().toLowerCase();
+  if (eu && resultados.some(r => r.nome.toLowerCase() === eu)) return ecraResultadosDesafio(desafio, resultados);
+
+  const perguntas = desafio.perguntas.map(q => BANCO_POR_ID.get(q.id) && { ...BANCO_POR_ID.get(q.id), opcoesFixas: q.opcoes }).filter(Boolean);
+  const tema = desafio.cat && CATEGORIAS[desafio.cat] ? `${CATEGORIAS[desafio.cat].icone} ${CATEGORIAS[desafio.cat].nome}` : "🌐 Tudo misturado";
+  const comecar = () => {
+    sessao = { desafio, nome: `Desafio de ${desafio.criador}`, perguntas, i: 0, certas: 0, erros: [], respondida: false, segundos: 0, tempo: 0 };
+    mostrarPergunta();
+  };
+  if (comecarJa && nomeGuardado()) return comecar();
+  app.innerHTML = `
+    <div class="form-conta" style="max-width:640px">
+      <h1>⚔️ ${esc(desafio.criador)} desafia-te!</h1>
+      <p class="sub" style="margin:0">${perguntas.length} perguntas · ${tema}<br>Ganha quem acertar mais; em empate, quem responder mais depressa. Só tens uma tentativa!</p>
+      ${resultados.length ? `<p class="sub" style="margin:0">Já jogaram: ${resultados.map(r => esc(r.nome)).join(", ")}</p>` : ""}
+      ${campoNome()}
+      <p class="msg-erro" id="msg" role="alert"></p>
+      <button class="btn grande" id="aceitar">Aceitar desafio</button>
+    </div>`;
+  document.getElementById("aceitar").onclick = () => {
+    const msg = document.getElementById("msg");
+    const nome = lerNome(msg);
+    if (!nome) return;
+    if (resultados.some(r => r.nome.toLowerCase() === nome.toLowerCase())) { msg.textContent = "Esse nome já jogou este desafio. Escolhe outro."; return; }
+    comecar();
+  };
+}
+
+async function terminarDesafio() {
+  const { desafio, certas, perguntas, tempo, erros } = sessao;
+  app.innerHTML = `<p class="sub">A enviar resultado…</p>`;
+  try {
+    const r = await api(`desafio/${desafio.id}/resultado`, { method: "POST", body: { nome: nomeGuardado(), certas, total: perguntas.length, tempo_ms: tempo } });
+    ecraResultadosDesafio(desafio, r.resultados, r.jaJogou ? null : { certas, total: perguntas.length, tempo }, erros);
+  } catch (e) {
+    app.innerHTML = `<div class="resultado"><h1>${certas}/${perguntas.length}</h1><p class="msg-erro">Não foi possível guardar o resultado (${esc(e.message)}).</p><button class="btn" id="tentar">Tentar outra vez</button></div>`;
+    document.getElementById("tentar").onclick = terminarDesafio;
+  }
+}
+
+function ecraResultadosDesafio(desafio, resultados, meu = null, erros = []) {
+  sairSessao();
+  const eu = nomeGuardado().toLowerCase();
+  const pos = resultados.findIndex(r => r.nome.toLowerCase() === eu);
+  const medalha = i => ["🥇", "🥈", "🥉"][i] || i + 1;
+  const titulo = pos === 0 && resultados.length > 1 ? "🏆 Estás a ganhar!" : pos === 0 ? "Fizeste o primeiro resultado!" : pos > 0 ? `Estás em ${pos + 1}.º lugar` : "Resultados";
+  app.innerHTML = `
+    <div class="resultado">
+      <p class="sub">Desafio de ${esc(desafio.criador)}</p>
+      <h1>${titulo}</h1>
+      ${meu ? `<div class="grande-num">${meu.certas}/${meu.total}</div><p class="sub">em ${fmtTempo(meu.tempo)}</p>` : ""}
+      <table class="tabela" style="margin-top:12px">
+        <thead><tr><th class="pos">#</th><th>Nome</th><th class="num">Certas</th><th class="num">Tempo</th></tr></thead>
+        <tbody>${resultados.map((r, i) => `<tr class="${r.nome.toLowerCase() === eu ? "eu" : ""}">
+          <td class="pos">${medalha(i)}</td><td>${esc(r.nome)}</td><td class="num">${r.certas}/${r.total}</td><td class="num">${fmtTempo(r.tempo_ms)}</td></tr>`).join("")}</tbody>
+      </table>
+      <h2>Desafia mais alguém com este link</h2>
+      ${botoesPartilha(desafio.id)}
+      <div class="botoes" style="justify-content:center;margin-top:16px">
+        <button class="btn" id="novo">⚔️ Criar novo desafio</button>
+        <button class="btn sec" id="atualizar">🔄 Atualizar placar</button>
+        <button class="btn sec" id="inicio">Início</button>
+      </div>
+      ${erros.length ? `<div class="lista-erros"><p class="sub" style="margin:0">Para fixar:</p>
+        ${erros.map(p => `<div>${esc(p.q)}<br><b>${esc(p.a)}</b>${p.e ? ` — <span style="color:var(--suave)">${esc(p.e)}</span>` : ""}</div>`).join("")}</div>` : ""}
+    </div>`;
+  ligarPartilha(desafio.id);
+  document.getElementById("novo").onclick = () => { limparUrl(); ecraCriarDesafio(); };
+  document.getElementById("atualizar").onclick = () => ecraDesafio(desafio.id);
+  document.getElementById("inicio").onclick = () => { limparUrl(); ecraInicio(); };
+  window.scrollTo(0, 0);
+}
+
+function limparUrl() {
+  if (location.search) history.replaceState(null, "", location.pathname);
 }
 
 function sairSessao() {
@@ -501,7 +688,7 @@ document.addEventListener("keydown", e => {
   else if (sessao.respondida && e.key === "Enter" && document.getElementById("seguinte")) { e.preventDefault(); avancar(); }
 });
 
-document.getElementById("btn-home").onclick = () => { sairSessao(); ecraInicio(); };
+document.getElementById("btn-home").onclick = () => { sairSessao(); limparUrl(); ecraInicio(); };
 document.getElementById("btn-conta").onclick = () => ecraConta();
 document.getElementById("btn-ranking").onclick = () => ecraRanking();
 document.getElementById("btn-reset").onclick = () => {
@@ -518,5 +705,6 @@ document.addEventListener("visibilitychange", () => {
 
 atualizarBotaoConta();
 atualizarTopo();
-ecraInicio();
+const desafioNoLink = new URLSearchParams(location.search).get("d");
+if (desafioNoLink) ecraDesafio(desafioNoLink); else ecraInicio();
 carregarDaNuvem();

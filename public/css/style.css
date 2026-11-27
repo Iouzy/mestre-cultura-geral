@@ -123,6 +123,16 @@ h2 { margin: 28px 0 12px; font-size: 1.2rem; }
 .form-conta input:focus { outline: none; border-color: var(--acento); }
 .msg-erro { color: #fca5a5; min-height: 1.2em; margin: 0; font-size: .9rem; }
 
+/* Desafios */
+.campo-nome { display: grid; gap: 6px; font-size: .9rem; color: var(--suave); }
+.campo-nome input, .link-desafio input { font: inherit; color: var(--texto); background: var(--bg2); border: 2px solid var(--borda); border-radius: 10px; padding: 11px 12px; min-width: 0; }
+.campo-nome input:focus { outline: none; border-color: var(--acento); }
+.link-desafio { display: flex; gap: 8px; }
+.link-desafio input { flex: 1; }
+a.btn { text-decoration: none; display: inline-block; color: var(--texto); }
+.resultado .botoes { justify-content: center; }
+.resultado .link-desafio { max-width: 520px; margin: 0 auto 12px; }
+
 /* Ranking */
 .tabela { width: 100%; border-collapse: collapse; background: var(--card); border-radius: var(--raio); overflow: hidden; }
 .tabela th, .tabela td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--borda); }
