@@ -161,7 +161,9 @@ function juntar(a, b) {
   return { prog, xp: Math.max(a.xp || 0, b.xp || 0), streak: recente.streak || 0, ultimoDia: recente.ultimoDia || null,
            licoes: { ...(a.licoes || {}), ...(b.licoes || {}) },
            melhor: Math.max(a.melhor || 0, b.melhor || 0, a.streak || 0, b.streak || 0),
-           dias: juntarDias(a.dias, b.dias) };
+           dias: juntarDias(a.dias, b.dias),
+           marcos: juntarMarcos(a.marcos, b.marcos),
+           conquistas: juntarConquistas(a.conquistas, b.conquistas) };
 }
 function juntarDias(a = {}, b = {}) {
   const r = { ...a };
@@ -187,6 +189,7 @@ async function carregarDaNuvem() {
     const { estado: remoto } = await api("progress");
     api("conta").then(i => { semCodigo = !i.tem_codigo; if (semCodigo) redesenharSeLivre(); }).catch(() => {});
     estado = juntar(estado, remoto);
+    verificarConquistas({ silencioso: true });
     try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) {}
     await enviarProgresso();
     atualizarTopo();
@@ -223,7 +226,7 @@ function atualizarTopo() {
 }
 
 function marcarNav(r) {
-  for (const [id, nome] of [["nav-estatisticas", "estatisticas"], ["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
+  for (const [id, nome] of [["nav-conquistas", "conquistas"], ["nav-estatisticas", "estatisticas"], ["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
     const a = document.getElementById(id);
     if (r === nome) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
@@ -279,6 +282,10 @@ function registar(p, certo) {
   }
   estado.melhor = Math.max(estado.melhor || 0, estado.streak);
   anotarDia({ r: 1, c: certo ? 1 : 0, xp: ganho });
+  const hora = new Date().getHours();
+  if (hora >= 5 && hora < 8) marcar("madrugador", true);
+  if (hora < 5) marcar("coruja", true);
+  verificarConquistas();
   guardar();
   atualizarTopo();
 }
@@ -358,6 +365,7 @@ function rota() {
     case "ler": return CATEGORIAS[a] ? ecraLista(a) : ecraNaoEncontrado();
     case "ranking": return ecraRanking();
     case "estatisticas": return ecraEstatisticas();
+    case "conquistas": return ecraConquistas();
     case "conta":
       if (conta) return ecraMinhaConta();
       if (a === "recuperar") return ecraRecuperar();
@@ -407,6 +415,7 @@ function ecraInicio() {
           ? `Dominas <strong class="num">${fmt(g.dominadas)}</strong> de ${fmt(g.total)} perguntas e és <strong>${titulo(nivel)}</strong>.${g.devidas ? ` Tens <strong class="num">${fmt(g.devidas)}</strong> para rever: entram primeiro.` : ""}`
           : `${fmt(g.total)} perguntas em ${Object.keys(CATEGORIAS).length} áreas. O site lembra-se do que erras e volta a perguntar no momento certo.`}</p>
         ${g.vistas ? barra(g.pct) : ""}
+        ${g.vistas ? `<p class="pequeno"><a class="link" href="#/conquistas">${icone("award")} ${plural(medalhasGanhas(), "medalha", "medalhas")} de ${fmt(totalMedalhas())}</a></p>` : ""}
       </div>
       <div class="botoes">
         <button class="btn principal grande" type="button" id="perguntas">${icone("play")}Começar perguntas${g.devidas ? ` (${fmt(Math.min(g.devidas, 15))} para rever)` : ""}</button>
@@ -515,7 +524,7 @@ function sairSessao() {
 function novaSessao(dados) {
   sairSessao();
   sessao = { tipo: "quiz", i: 0, certas: 0, feitas: 0, erros: [], respondida: false, tempo: 0, segundos: 0,
-             seguidas: 0, melhorSeguidas: 0, xp0: estado.xp, inicio: Date.now(), novasDominadas: [], ...dados };
+             seguidas: 0, melhorSeguidas: 0, xp0: estado.xp, inicio: Date.now(), novasDominadas: [], conquistasNovas: [], ...dados };
   if (sessao.segundos) {
     sessao.fim = Date.now() + sessao.segundos * 1000;
     sessao.timer = setInterval(tick, 250);
@@ -709,6 +718,12 @@ function mostrarResultado() {
   sessao = null;
   const n = s.feitas;
   const pct = n ? Math.round(s.certas / n * 100) : 0;
+  if (s.melhorSeguidas) marcar("serie", s.melhorSeguidas);
+  if (s.segundos) marcar("relampago", s.certas);
+  else if (n >= 10 && s.certas === n) marcar("perfeitos", "+1");
+  if (s.nome === "Pontos fracos" && n) marcar("fracos", "+1");
+  verificarConquistas({ silencioso: true, destino: s });
+  guardar();
   const msg = !n ? "Não respondeste a nenhuma pergunta." : pct >= 90 ? "Excelente." : pct >= 70 ? "Muito bem." : pct >= 50 ? "Bom caminho." : "Os erros também ensinam.";
   const erros = s.erros;
   render(`
@@ -724,6 +739,7 @@ function mostrarResultado() {
           : `<button class="btn principal grande" type="button" id="denovo">Jogar outra vez</button>`}
         <a class="btn grande" href="#/">Voltar ao início</a>
       </div>
+      ${blocoNovasConquistas(s.conquistasNovas)}
       ${listaRever(erros)}
     </div>`, { titulo: "Resultado", sessao: true });
   document.getElementById("denovo").onclick = s.recomecar;
@@ -845,6 +861,7 @@ function terminarLicao(s) {
   estado.licoes[licao.id] = true;
   estado.xp += 15; // bónus por concluir a lição
   anotarDia({ xp: 15 });
+  verificarConquistas({ silencioso: true, destino: s });
   guardar(); atualizarTopo();
   const seguinte = proximaLicao(licao.cat) || proximaLicao();
   render(`
@@ -860,6 +877,7 @@ function terminarLicao(s) {
         <a class="btn grande" href="#/licoes/${licao.cat}">Lições de ${esc(nomeCat(licao.cat))}</a>
         <a class="btn grande" href="#/">Início</a>
       </div>
+      ${blocoNovasConquistas(s.conquistasNovas)}
       ${listaRever(erros, "Os que custaram mais")}
     </div>`, { titulo: "Lição concluída", sessao: true });
   const b = document.getElementById("seguinte-licao");
@@ -1535,6 +1553,9 @@ function ligarPartilha(id) {
 }
 
 function ecraDesafioCriado(id, cat) {
+  marcar("desafios", "+1");
+  verificarConquistas();
+  guardar();
   render(`
     <h1 class="titulo">Desafio criado</h1>
     <p class="sub">${PERGUNTAS_DESAFIO} perguntas, tema ${esc(nomeTema(cat))}. Envia o link a quem quiseres desafiar. Podes enviá-lo a várias pessoas: ficam todas no mesmo placar.</p>
@@ -1613,6 +1634,11 @@ async function terminarDesafio(s) {
 function ecraResultadosDesafio(desafio, resultados, meu = null, erros = []) {
   const eu = nomeGuardado().toLowerCase();
   const pos = resultados.findIndex(r => r.nome.toLowerCase() === eu);
+  if (pos === 0 && resultados.length > 1 && !(estado.marcos?.vitorias || []).includes(desafio.id)) {
+    marcar("vitorias", desafio.id);
+    verificarConquistas();
+    guardar();
+  }
   const tituloR = pos === 0 && resultados.length > 1 ? "Estás a ganhar" : pos === 0 ? "Fizeste o primeiro resultado" : pos > 0 ? `Estás em ${pos + 1}.º lugar` : "Resultados";
   render(`
     <div class="resultado">
@@ -1709,6 +1735,7 @@ const desafioNoLink = new URLSearchParams(location.search).get("d");
 if (desafioNoLink) history.replaceState(null, "", location.pathname + "#/desafio/" + encodeURIComponent(desafioNoLink));
 rota();
 silencioso = false;
+verificarConquistas();
 carregarDaNuvem();
 
 // Funcionar sem internet e poder instalar como app.

@@ -24,6 +24,8 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 - **Gravuras das áreas**: cada área tem uma ilustração própria de linhas finas (`js/gravuras.js`).
 - **Resultado mais rico**: XP ganho, acerto, tempo, progresso no nível e perguntas que passaram a dominadas.
 
+- **Conquistas e medalhas** (`#/conquistas`): 17 conquistas com medalhas de bronze, prata e ouro (43 no total), aviso quando se desbloqueia uma e lista no ecrã de resultado. Contam também o progresso antigo.
+
 ## Estrutura
 ```
 public/                 site estático (HTML, CSS, JS)
