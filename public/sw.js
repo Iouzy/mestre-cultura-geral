@@ -1,11 +1,11 @@
 // Service worker: o site funciona sem internet depois da primeira visita.
 // Estratégia: rede primeiro (para receber sempre a versão nova) e, sem rede, a cópia guardada.
 // A API (/api/) nunca é guardada.
-const CACHE = "mestre-cg-v2";
+const CACHE = "mestre-cg-v4";
 const ESSENCIAL = [
   "./", "css/style.css", "manifest.webmanifest",
   "js/icones.js", "js/data.js", "js/data2.js", "js/contexto-1.js", "js/contexto-2.js", "js/contexto-3.js",
-  "js/factos.js", "js/portugues.js", "js/app.js", "img/icone-192.png",
+  "js/factos.js", "js/portugues.js", "js/bandeiras.js", "js/gravuras.js", "js/app.js", "img/icone-192.png",
 ];
 
 self.addEventListener("install", e => {
@@ -40,6 +40,8 @@ self.addEventListener("fetch", e => {
       const guardado = await cache.match(pedido, { ignoreSearch: pedido.mode === "navigate" });
       if (guardado) return guardado;
       if (pedido.mode === "navigate") return (await cache.match("./")) || Response.error();
+      // Imagem (ex.: uma bandeira) que ainda não foi guardada: imagem vazia em vez de erro.
+      if (pedido.destination === "image") return new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', { headers: { "content-type": "image/svg+xml" } });
       throw erro;
     }
   })());

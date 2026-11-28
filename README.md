@@ -19,6 +19,11 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 - **App instalável e sem internet**: depois da primeira visita, o site abre sem rede.
 - **Links de desafio com pré-visualização**: "Rita desafia-te: 10 perguntas de Geografia".
 
+- **Modo de foco nas perguntas** (como nas apps de aprendizagem): só a pergunta, barra de progresso e botão para sair; transição entre perguntas; painel de resposta que sobe do fundo, a verde ou vermelho; séries de respostas certas.
+- **Bandeiras**: tema novo "Bandeiras do mundo" (183 países) e bandeiras nas perguntas e respostas sobre países. Imagens de [flag-icons](https://github.com/lipis/flag-icons) (MIT).
+- **Gravuras das áreas**: cada área tem uma ilustração própria de linhas finas (`js/gravuras.js`).
+- **Resultado mais rico**: XP ganho, acerto, tempo, progresso no nível e perguntas que passaram a dominadas.
+
 ## Estrutura
 ```
 public/                 site estático (HTML, CSS, JS)

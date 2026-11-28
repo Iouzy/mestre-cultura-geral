@@ -69,8 +69,10 @@ let silencioso = true;     // no primeiro desenho não se mexe no foco
 let ecraDeRota = true;     // false durante quiz, lição, cartões e resultados
 let navId = 0;             // muda a cada navegação (para ignorar respostas antigas da rede)
 
-function render(html, { titulo: t = "", sessao: emSessao = false } = {}) {
+function render(html, { titulo: t = "", sessao: emSessao = false, foco = false } = {}) {
   main.innerHTML = html;
+  main.style.paddingBottom = "";
+  document.body.classList.toggle("modo-foco", foco);
   ecraDeRota = !emSessao;
   document.title = t ? `${t} | ${MARCA}` : MARCA;
   window.scrollTo(0, 0);
@@ -261,12 +263,14 @@ function escolher(cat, n) {
 
 function registar(p, certo) {
   const r = estado.prog[p.id] || { caixa: 0, certas: 0, erradas: 0 };
+  const caixaAntes = r.caixa || 0;
   let ganho;
   if (certo) { r.caixa = Math.min(r.caixa + 1, INTERVALOS_DIAS.length - 1); r.certas++; ganho = 10 + r.caixa * 2; }
   else { r.caixa = 0; r.erradas++; ganho = 1; }
   estado.xp += ganho;
   r.proxima = Date.now() + INTERVALOS_DIAS[r.caixa] * DIA;
   estado.prog[p.id] = r;
+  if (sessao?.novasDominadas && caixaAntes < CAIXA_DOMINADA && r.caixa >= CAIXA_DOMINADA) sessao.novasDominadas.push(p);
 
   const d = hoje();
   if (estado.ultimoDia !== d) {
@@ -463,6 +467,7 @@ function ecraArea(cat) {
   const prox = proximaLicao(cat);
   render(`
     ${migalhas([["Início", "#/"], [c.nome]])}
+    <div class="gravura">${gravura(cat)}</div>
     <h1 class="titulo">${esc(c.nome)}</h1>
     <p class="estado-area">
       <span><strong>${fmt(p.total)}</strong> perguntas</span>
@@ -506,7 +511,8 @@ function sairSessao() {
 
 function novaSessao(dados) {
   sairSessao();
-  sessao = { tipo: "quiz", i: 0, certas: 0, feitas: 0, erros: [], respondida: false, tempo: 0, segundos: 0, ...dados };
+  sessao = { tipo: "quiz", i: 0, certas: 0, feitas: 0, erros: [], respondida: false, tempo: 0, segundos: 0,
+             seguidas: 0, melhorSeguidas: 0, xp0: estado.xp, inicio: Date.now(), novasDominadas: [], ...dados };
   if (sessao.segundos) {
     sessao.fim = Date.now() + sessao.segundos * 1000;
     sessao.timer = setInterval(tick, 250);
@@ -531,15 +537,30 @@ function tick() {
   if (resta <= 0) mostrarResultado();
 }
 
-function topoSessao(p, extra = "") {
+function topoSessao(p, contador, progresso) {
   const ctx = sessao.cat || sessao.licao ? sessao.nome : nomeCat(p.cat);
   const pode = !sessao.desafio;
   return `<div class="quiz-topo">
-      <span class="contexto">${iconeCat(p.cat)}<span>${esc(ctx)}</span></span>
-      ${extra}
-      ${pode ? `<button class="botao-texto" type="button" id="sair" aria-keyshortcuts="Escape">${sessao.licao ? "Sair da lição" : "Terminar"}</button>` : ""}
-    </div>`;
+      ${pode ? `<button class="fechar" type="button" id="sair" aria-keyshortcuts="Escape" aria-label="${sessao.licao ? "Sair da lição" : "Terminar"}" title="${sessao.licao ? "Sair da lição" : "Terminar"} (Esc)">${icone("x")}</button>` : `<span class="fechar" aria-hidden="true"></span>`}
+      ${barra(progresso, "barra quiz-barra")}
+      <span class="contador">${contador}</span>
+    </div>
+    <p class="quiz-contexto">${iconeCat(p.cat)}<span>${esc(ctx)}</span></p>`;
 }
+
+// Bandeiras: tabelas onde o país está na pergunta (A) ou na resposta (B).
+const FONTES_PAIS_A = new Set(["capitais", "moedas", "linguas-oficiais", "gentilicos", "continentes", "bandeiras"]);
+const FONTES_PAIS_B = new Set(["monumentos-pais", "lideres", "mundiais", "origem-desportos"]);
+function paisDe(p) {
+  if (!p.par) return null;
+  if (FONTES_PAIS_A.has(p.fonte)) return p.par[0];
+  if (FONTES_PAIS_B.has(p.fonte)) return p.par[1];
+  return null;
+}
+const imgBandeira = (pais, classe = "bandeira-peq", alt = "") => {
+  const src = bandeiraDe(pais);
+  return src ? `<img class="${classe}" src="${src}" alt="${esc(alt)}" width="64" height="48" loading="lazy" decoding="async">` : "";
+};
 
 function mostrarPergunta() {
   const p = sessao.perguntas[sessao.i];
@@ -549,18 +570,23 @@ function mostrarPergunta() {
   const r = estado.prog[p.id];
   const nota = p.repeticao ? "Outra vez" : !r ? "Nova" : (r.caixa === 0 && r.erradas) ? "Já erraste esta" : "";
   const contador = sessao.segundos
-    ? `<span class="tempo" id="tempo">${Math.max(0, Math.ceil((sessao.fim - Date.now()) / 1000))} s</span><span>${plural(sessao.certas, "certa", "certas")}</span>`
-    : `<span>${fmt(sessao.i + 1)} de ${fmt(sessao.perguntas.length)}</span>`;
+    ? `<span class="tempo" id="tempo">${Math.max(0, Math.ceil((sessao.fim - Date.now()) / 1000))} s</span> <span class="sub">${plural(sessao.certas, "certa", "certas")}</span>`
+    : `${fmt(sessao.i + 1)} de ${fmt(sessao.perguntas.length)}`;
   const progresso = sessao.segundos ? (sessao.fim - Date.now()) / (sessao.segundos * 10) : sessao.i / sessao.perguntas.length * 100;
+  const pais = paisDe(p);
+  const imagem = p.fonte === "bandeiras" ? imgBandeira(pais, "bandeira-grande", "Bandeira por identificar")
+    : (!p.inv && pais && FONTES_PAIS_A.has(p.fonte)) ? imgBandeira(pais) : "";
   render(`
-    ${topoSessao(p, contador)}
-    ${barra(progresso, "barra quiz-barra")}
-    <h1 class="pergunta">${esc(p.q)}</h1>
-    ${nota ? `<p class="nota">${nota}</p>` : ""}
-    <ul class="opcoes">
-      ${sessao.opcoes.map((o, k) => `<li><button class="opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}"><span class="tecla" aria-hidden="true">${k + 1}</span><span>${esc(maiuscula(o))}</span></button></li>`).join("")}
-    </ul>
-    <div id="fb" aria-live="polite"></div>`, { titulo: sessao.nome, sessao: true });
+    ${topoSessao(p, contador, progresso)}
+    <div class="pergunta-bloco">
+      ${imagem}
+      <h1 class="pergunta">${esc(p.q)}</h1>
+      ${nota ? `<p class="nota">${nota}</p>` : ""}
+      <ul class="opcoes">
+        ${sessao.opcoes.map((o, k) => `<li><button class="opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}"><span class="tecla" aria-hidden="true">${k + 1}</span><span>${esc(maiuscula(o))}</span></button></li>`).join("")}
+      </ul>
+    </div>
+    <div id="fb" class="painel" aria-live="polite"></div>`, { titulo: sessao.nome, sessao: true, foco: true });
   main.querySelectorAll(".opcao").forEach(b => b.onclick = () => responder(+b.dataset.k));
   const sair = document.getElementById("sair");
   if (sair) sair.onclick = terminarSessao;
@@ -578,6 +604,8 @@ function responder(k) {
     s.feitas++;
     if (certo) s.certas++; else s.erros.push(p);
   }
+  s.seguidas = certo ? s.seguidas + 1 : 0;
+  s.melhorSeguidas = Math.max(s.melhorSeguidas, s.seguidas);
   // Erros voltam no fim da sessão (nas lições, até acertares).
   let volta = false;
   if (!certo && !s.desafio && !s.segundos && (s.licao || !p.repeticao)) {
@@ -587,8 +615,8 @@ function responder(k) {
 
   main.querySelectorAll(".opcao").forEach((b, j) => {
     b.disabled = true;
-    if (s.opcoes[j] === p.a) { b.classList.add("certa"); b.insertAdjacentHTML("beforeend", icone("check")); }
-    else if (j === k) { b.classList.add("errada"); b.insertAdjacentHTML("beforeend", icone("x")); }
+    if (s.opcoes[j] === p.a) { b.classList.add("certa"); if (certo) b.classList.add("acerto"); b.insertAdjacentHTML("beforeend", icone("check")); }
+    else if (j === k) { b.classList.add("errada", "falha"); b.insertAdjacentHTML("beforeend", icone("x")); }
     else b.classList.add("apagada");
   });
 
@@ -599,18 +627,35 @@ function responder(k) {
   }
 
   const facto = factoDe(p);
-  document.getElementById("fb").innerHTML = `
-    <div class="feedback">
-      ${certo
-        ? `<p class="estado ok">${icone("circle-check")}Certo.</p>`
-        : `<p class="estado ko">${icone("circle-x")}Errado. <span>A resposta certa é ${esc(maiuscula(p.a))}.</span></p>`}
-      ${facto ? `<p class="facto">${esc(facto)}</p>` : ""}
-      ${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}
-      ${volta ? `<p class="volta">${icone("repeat")}Vais ver esta outra vez no fim${s.licao ? ", até acertares" : ""}.</p>` : ""}
-    </div>`;
   const ultima = s.i + 1 >= s.perguntas.length;
   const texto = !ultima ? "Seguinte" : s.licao ? "Terminar a lição" : "Ver resultado";
-  main.insertAdjacentHTML("beforeend", `<div class="acao-fixa"><button class="btn principal grande" type="button" id="seguinte">${texto}<span class="tecla dica-teclado" aria-hidden="true">Enter</span></button></div>`);
+  const pais = paisDe(p);
+  const bandeiraFb = pais && (p.inv || FONTES_PAIS_B.has(p.fonte)) ? imgBandeira(pais, "bandeira-peq", `Bandeira ${prep("de", pais)}`) : "";
+  const fb = document.getElementById("fb");
+  fb.innerHTML = `
+    <div class="painel-conteudo">
+      <div class="feedback">
+        ${certo
+          ? `<p class="estado ok">${icone("circle-check")}Certo.${s.seguidas >= 3 ? ` <span class="combo">${fmt(s.seguidas)} seguidas</span>` : ""}</p>`
+          : `<p class="estado ko">${icone("circle-x")}Errado. <span>A resposta certa é ${esc(maiuscula(p.a))}.</span></p>`}
+        <div class="feedback-texto">
+          ${bandeiraFb}
+          <div>
+            ${facto ? `<p class="facto">${esc(facto)}</p>` : ""}
+            ${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}
+          </div>
+        </div>
+        ${volta ? `<p class="volta">${icone("repeat")}Vais ver esta outra vez no fim${s.licao ? ", até acertares" : ""}.</p>` : ""}
+      </div>
+      <div class="painel-acoes"><button class="btn principal grande" type="button" id="seguinte">${texto}<span class="tecla dica-teclado" aria-hidden="true">Enter</span></button></div>
+    </div>`;
+  fb.classList.add("aberto", certo ? "ok" : "ko");
+  main.style.paddingBottom = `${fb.offsetHeight + 24}px`;
+  // As opções (com a certa a verde) ficam visíveis por cima do painel.
+  const opcoes = main.querySelector(".opcoes");
+  const limite = window.innerHeight - fb.offsetHeight - 16;
+  const fundo = opcoes.getBoundingClientRect().bottom;
+  if (fundo > limite) window.scrollBy({ top: fundo - limite, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   const seg = document.getElementById("seguinte");
   seg.onclick = avancar;
   seg.focus({ preventScroll: true });
@@ -655,7 +700,7 @@ function mostrarResultado() {
       <p class="sub">${esc(s.nome)}</p>
       <h1 class="titulo" style="margin-top:8px">${msg}</h1>
       <p class="resultado-num" style="margin-top:20px">${fmt(s.certas)} <small>de ${fmt(n)} ${n === 1 ? "certa" : "certas"}</small></p>
-      ${n ? `<p class="sub" style="margin-top:8px">Acertaste ${pct}% à primeira.</p>` : ""}
+      ${blocoConquistas(s)}
       <div class="botoes">
         ${erros.length
           ? `<button class="btn principal grande" type="button" id="erros">${icone("rotate")}Repetir os erros (${fmt(erros.length)})</button>
@@ -671,7 +716,50 @@ function mostrarResultado() {
     novaSessao({ cat: s.cat, nome: "Repetir os erros", perguntas: baralhar(erros), recomecar: s.recomecar });
     mostrarPergunta();
   };
+  animarConquistas();
   anunciar(`${msg} ${s.certas} de ${n} certas.`);
+}
+
+// Resumo da sessão: XP ganho, acerto, tempo, nível e perguntas que passaram a dominadas.
+const xpDoNivel = n => 50 * (n - 1) * (n - 1);
+function blocoConquistas(s) {
+  const ganho = Math.max(0, estado.xp - s.xp0);
+  const n = s.feitas, pctAcerto = n ? Math.round(s.certas / n * 100) : 0;
+  const seg = Math.max(1, Math.round((Date.now() - s.inicio) / 1000));
+  const tempo = seg < 60 ? `${seg}<small> s</small>` : `${Math.floor(seg / 60)}<small> min</small> ${seg % 60}<small> s</small>`;
+  const nivelAntes = nivelDe(s.xp0), nivel = nivelDe(estado.xp);
+  const fracao = xp => { const nv = nivelDe(xp); return (xp - xpDoNivel(nv)) / (xpDoNivel(nv + 1) - xpDoNivel(nv)) * 100; };
+  const de = nivel > nivelAntes ? 0 : fracao(s.xp0), ate = fracao(estado.xp);
+  const faltam = xpDoNivel(nivel + 1) - estado.xp;
+  return `
+    <dl class="numeros conquistas">
+      <div><dt>XP ganho</dt><dd class="num">+<span data-contar="${ganho}">${fmt(ganho)}</span></dd></div>
+      <div><dt>Acerto</dt><dd class="num">${pctAcerto}%</dd></div>
+      <div><dt>Tempo</dt><dd class="num">${tempo}</dd></div>
+    </dl>
+    <div class="nivel-progresso">
+      <p>${nivel > nivelAntes ? `<strong class="subiu">${icone("star")}Subiste ao nível ${nivel}: ${titulo(nivel)}.</strong>` : `Nível ${nivel}, ${titulo(nivel)}.`}
+        <span class="sub">Faltam ${fmt(faltam)} XP para o nível ${nivel + 1}.</span></p>
+      <div class="barra grossa" role="img" aria-label="Progresso no nível ${nivel}: ${Math.round(ate)}%"><i data-de="${r1(de)}" data-ate="${r1(ate)}" style="width:${r1(de)}%"></i></div>
+    </div>
+    ${s.melhorSeguidas >= 3 ? `<p class="sub pequeno" style="margin-top:12px">Melhor série: ${fmt(s.melhorSeguidas)} certas seguidas.</p>` : ""}
+    ${s.novasDominadas.length ? `<section class="secao novas" aria-labelledby="h-novas"><h2 id="h-novas">Novas dominadas (${fmt(s.novasDominadas.length)})</h2>
+      <ul class="rever">${s.novasDominadas.map(p => `<li><p class="q">${esc(p.q)}</p><p class="a">${esc(maiuscula(p.a))}</p></li>`).join("")}</ul></section>` : ""}`;
+}
+function animarConquistas() {
+  const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const barraNivel = main.querySelector(".nivel-progresso .barra > i");
+  if (barraNivel) requestAnimationFrame(() => requestAnimationFrame(() => { barraNivel.style.width = barraNivel.dataset.ate + "%"; }));
+  const el = main.querySelector("[data-contar]");
+  if (!el || reduzir) return;
+  const alvo = +el.dataset.contar, t0 = performance.now(), dur = 700;
+  const passo = t => {
+    if (!el.isConnected) return;
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(alvo * e));
+    if (k < 1) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
 }
 
 // ---------- Lições ----------
@@ -683,6 +771,7 @@ function ecraLicoes(cat) {
   const temas = [...new Set(minhas.map(l => l.fonte))];
   render(`
     ${migalhas([["Início", "#/"], [c.nome, `#/area/${cat}`], ["Lições"]])}
+    <div class="gravura baixa">${gravura(cat)}</div>
     <h1 class="titulo">Lições de ${esc(c.nome)}</h1>
     <p class="sub">Concluíste ${fmt(feitas)} de ${fmt(minhas.length)}. Em cada lição lês ${TAMANHO_LICAO} factos e respondes logo a seguir.</p>
     <div style="margin-top:16px">${barra(minhas.length ? feitas / minhas.length * 100 : 0)}</div>
@@ -706,18 +795,25 @@ function ecraEstudo(licao) {
   sairSessao();
   sessao = { tipo: "estudo", licao };
   render(`
-    <div class="quiz-topo"><span class="contexto">${iconeCat(licao.cat)}<span>${esc(nomeCat(licao.cat))}, ${esc(nomeLicao(licao))}</span></span><span>Passo 1 de 2</span></div>
-    <h1 class="titulo" style="margin-top:28px">Lê com atenção</h1>
+    <div class="quiz-topo">
+      <button class="fechar" type="button" id="fechar-estudo" aria-label="Voltar às lições" title="Voltar às lições (Esc)">${icone("x")}</button>
+      ${barra(0, "barra quiz-barra")}
+      <span class="contador">Passo 1 de 2</span>
+    </div>
+    <p class="quiz-contexto">${iconeCat(licao.cat)}<span>${esc(nomeCat(licao.cat))}, ${esc(nomeLicao(licao))}</span></p>
+    <h1 class="titulo" style="margin-top:20px">Lê com atenção</h1>
     <p class="sub">A seguir vais responder a perguntas sobre estes ${plural(licao.perguntas.length, "facto", "factos")}.</p>
     <ul class="factos">${licao.perguntas.map(p => {
       const facto = factoDe(p);
-      return `<li><p class="frase">${facto ? esc(facto) : `${esc(p.q)} <strong>${esc(maiuscula(p.a))}</strong>`}</p>${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</li>`;
+      const pais = paisDe(p);
+      return `<li>${pais ? imgBandeira(pais, p.fonte === "bandeiras" ? "bandeira-media" : "bandeira-peq") : ""}<p class="frase">${facto ? esc(facto) : `${esc(p.q)} <strong>${esc(maiuscula(p.a))}</strong>`}</p>${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</li>`;
     }).join("")}</ul>
     <div class="acao-fixa">
       <button class="btn grande" type="button" id="voltar">Voltar às lições</button>
       <button class="btn principal grande" type="button" id="testar">Testar-me</button>
-    </div>`, { titulo: "Lição", sessao: true });
+    </div>`, { titulo: "Lição", sessao: true, foco: true });
   document.getElementById("voltar").onclick = () => { sairSessao(); irPara("licoes/" + licao.cat); };
+  document.getElementById("fechar-estudo").onclick = () => { sairSessao(); irPara("licoes/" + licao.cat); };
   document.getElementById("testar").onclick = () => testarLicao(licao);
 }
 
@@ -742,6 +838,7 @@ function terminarLicao(s) {
       <p class="resultado-num" style="margin-top:20px">${fmt(certas)} <small>de ${fmt(feitas)} à primeira</small></p>
       <p style="margin-top:12px">${erros.length ? "Repetiste as outras até acertar." : "Sem erros."} Ganhaste 15 XP de bónus.</p>
       <p class="sub" style="margin-top:8px">Estes factos voltam amanhã no Treino do dia e depois cada vez mais espaçados, para não os esqueceres.</p>
+      ${blocoConquistas(s)}
       <div class="botoes">
         ${seguinte ? `<button class="btn principal grande" type="button" id="seguinte-licao">${icone("play")}Próxima lição${seguinte.cat !== licao.cat ? ` de ${esc(nomeCat(seguinte.cat))}` : ""}</button>` : ""}
         <a class="btn grande" href="#/licoes/${licao.cat}">Lições de ${esc(nomeCat(licao.cat))}</a>
@@ -751,6 +848,7 @@ function terminarLicao(s) {
     </div>`, { titulo: "Lição concluída", sessao: true });
   const b = document.getElementById("seguinte-licao");
   if (b) b.onclick = () => ecraEstudo(seguinte);
+  animarConquistas();
   anunciar(`Lição concluída. ${certas} de ${feitas} à primeira.`);
 }
 
@@ -768,13 +866,13 @@ function mostrarCartao() {
   sessao.virado = false;
   const facto = factoDe(p);
   render(`
-    ${topoSessao(p, `<span>${fmt(sessao.i + 1)} de ${fmt(sessao.perguntas.length)}</span>`)}
-    ${barra(sessao.i / sessao.perguntas.length * 100, "barra quiz-barra")}
+    ${topoSessao(p, `${fmt(sessao.i + 1)} de ${fmt(sessao.perguntas.length)}`, sessao.i / sessao.perguntas.length * 100)}
     <h1 class="so-leitor">Cartão ${sessao.i + 1} de ${sessao.perguntas.length}</h1>
     <div class="cartao" id="cartao">
       <button class="cartao-btn" type="button" id="virar" aria-keyshortcuts="Space">
         <span class="cartao-inner">
           <span class="face" id="frente">
+            ${p.fonte === "bandeiras" ? imgBandeira(paisDe(p), "bandeira-media", "Bandeira por identificar") : ""}
             <span class="frente">${esc(p.q)}</span>
             <span class="dica">Pensa na resposta e toca para virar o cartão.</span>
           </span>
@@ -789,7 +887,7 @@ function mostrarCartao() {
     <div class="botoes" id="acoes-cartao" style="margin-top:20px" hidden>
       <button class="btn grande" type="button" id="nao" aria-keyshortcuts="1">${icone("x")}Não sabia<span class="tecla dica-teclado" aria-hidden="true">1</span></button>
       <button class="btn principal grande" type="button" id="sim" aria-keyshortcuts="2">${icone("check")}Sabia<span class="tecla dica-teclado" aria-hidden="true">2</span></button>
-    </div>`, { titulo: sessao.nome, sessao: true });
+    </div>`, { titulo: sessao.nome, sessao: true, foco: true });
   document.getElementById("virar").onclick = virarCartao;
   document.getElementById("sim").onclick = () => marcarCartao(true);
   document.getElementById("nao").onclick = () => marcarCartao(false);
@@ -838,7 +936,9 @@ function ecraLista(cat) {
       const cx = estado.prog[p.id]?.caixa ?? -1;
       const [classe, rotulo] = cx >= CAIXA_DOMINADA ? ["dominado", "Dominado"] : cx >= 0 ? ["visto", "Já visto"] : ["", "Ainda não visto"];
       const facto = factoDe(p);
+      const pais = paisDe(p);
       return `<li><i class="ponto ${classe}" aria-hidden="true"></i><div>
+        ${pais ? imgBandeira(pais) : ""}
         <p class="frase"><span class="so-leitor">${rotulo}. </span>${facto ? esc(facto) : `${esc(p.q)} <strong>${esc(maiuscula(p.a))}</strong>`}</p>
         ${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</div></li>`;
     }).join("")}</ul>`, { titulo: `Apontamentos de ${c.nome}` });
@@ -1581,6 +1681,9 @@ document.addEventListener("visibilitychange", () => {
     fetch("/api/progress", { method: "PUT", keepalive: true, headers: { "content-type": "application/json", authorization: "Bearer " + conta.token }, body: JSON.stringify({ estado }) }).catch(() => {});
   }
 });
+
+// Uma imagem que não carrega (ex.: sem internet) desaparece em vez de ficar partida.
+main.addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.hidden = true; }, true);
 
 // ---------- Arranque ----------
 atualizarBotaoConta();
