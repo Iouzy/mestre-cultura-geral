@@ -415,6 +415,7 @@ function ecraInicio() {
       <div class="mais-modos">
         <button class="botao-texto" type="button" id="relampago">${icone("timer")}Relâmpago de 60 segundos</button>
         <button class="botao-texto" type="button" id="mistura">${icone("shuffle")}Mistura de tudo</button>
+        <button class="botao-texto" type="button" id="bandeiras">${icone("flag")}Bandeiras do mundo</button>
         <a class="botao-texto" href="#/desafiar">${icone("swords")}Desafiar um amigo</a>
       </div>
     </section>
@@ -424,6 +425,7 @@ function ecraInicio() {
       <p style="margin-top:6px"><a class="link" href="#/conta">Gerar código de recuperação</a></p></div></div>` : ""}
 
     ${f ? `<figure class="facto-dia">
+      <div class="gravura facto-gravura">${gravura(f.cat)}</div>
       <blockquote>
         <p class="frase">${esc(factoDe(f).replace(/^(["“«]?)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase()))}</p>
         <p class="porque">${esc(f.e)}</p>
@@ -436,7 +438,7 @@ function ecraInicio() {
       <ul class="indice">
         ${Object.entries(CATEGORIAS).map(([id, c]) => {
           const p = progressoCat(id);
-          return `<li><a href="#/area/${id}">${iconeCat(id)}<span class="nome">${esc(c.nome)}</span>
+          return `<li><a href="#/area/${id}"><span class="mini-gravura">${gravura(id)}</span><span class="nome">${iconeCat(id)}${esc(c.nome)}</span>
             <span class="info">${fmt(p.dominadas)} de ${fmt(p.total)}<span class="so-leitor"> dominadas</span>${p.devidas ? `, ${fmt(p.devidas)} para rever` : ""}</span>
             ${barra(p.pct)}</a></li>`;
         }).join("")}
@@ -455,6 +457,7 @@ function ecraInicio() {
   document.getElementById("perguntas").onclick = () => iniciarQuiz(null, 15, "Treino do dia");
   const ap = document.getElementById("aprender");
   if (ap) ap.onclick = () => ecraEstudo(proximaLicao());
+  document.getElementById("bandeiras").onclick = iniciarBandeiras;
   document.getElementById("mistura").onclick = () => iniciarQuiz(null, 20, "Mistura de tudo", { misturar: true });
   document.getElementById("relampago").onclick = () => iniciarQuiz(null, 100, "Relâmpago", { segundos: 60 });
 }
@@ -523,6 +526,19 @@ function iniciarQuiz(cat, n, nome, { misturar = false, segundos = 0 } = {}) {
   const perguntas = misturar ? baralhar(escolher(cat, BANCO.length)).slice(0, n) : escolher(cat, n);
   if (!perguntas.length) return rota();
   novaSessao({ cat, nome, perguntas, segundos, recomecar: () => iniciarQuiz(cat, n, nome, { misturar, segundos }) });
+  mostrarPergunta();
+}
+
+// Quiz só de bandeiras: primeiro as que estão para rever, depois as novas.
+function iniciarBandeiras() {
+  const lista = BANCO.filter(p => p.fonte === "bandeiras");
+  const agora = Date.now(), r = p => estado.prog[p.id];
+  const perguntas = [
+    ...baralhar(lista.filter(p => r(p) && r(p).proxima <= agora)),
+    ...baralhar(lista.filter(p => !r(p))),
+    ...baralhar(lista.filter(p => r(p) && r(p).proxima > agora)),
+  ].slice(0, 10);
+  novaSessao({ cat: "geografia", nome: "Bandeiras do mundo", perguntas, recomecar: iniciarBandeiras });
   mostrarPergunta();
 }
 

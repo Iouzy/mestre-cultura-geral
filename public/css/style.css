@@ -182,15 +182,28 @@ main { flex: 1; min-height: 100vh; min-height: 100dvh; width: 100%; max-width: c
 /* Índice de áreas: linhas, não cartões */
 .indice { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--linha); }
 .indice a {
-  display: grid; grid-template-columns: 28px 1fr auto; grid-template-rows: auto auto; column-gap: 16px; row-gap: 8px;
-  align-items: center; padding: 16px 4px; text-decoration: none; border-bottom: 1px solid var(--linha);
+  display: grid; grid-template-columns: 112px 1fr auto; grid-template-rows: auto auto; column-gap: 18px; row-gap: 10px;
+  align-items: center; padding: 14px 4px; text-decoration: none; border-bottom: 1px solid var(--linha);
   transition: background-color .15s ease;
 }
-.indice .ico { grid-row: 1 / 3; width: 22px; height: 22px; color: var(--grafite); align-self: center; }
-.indice .nome { font-size: var(--t-md); font-weight: 500; }
+.mini-gravura {
+  grid-row: 1 / 3; display: block; width: 112px; aspect-ratio: 2 / 1; border-radius: var(--r-s);
+  border: 1px solid var(--linha); background: #070707; color: var(--giz); overflow: hidden;
+  transition: border-color .2s ease;
+}
+.indice .nome { display: inline-flex; align-items: center; gap: 10px; font-size: var(--t-md); font-weight: 500; }
+.indice .nome .ico { width: 18px; height: 18px; color: var(--grafite); }
 .indice .info { font-size: var(--t-sm); color: var(--grafite); text-align: right; font-variant-numeric: tabular-nums; }
 .indice .barra { grid-column: 2 / 4; }
-@media (hover: hover) { .indice a:hover { background: #0B0B0B; } .indice a:hover .ico { color: var(--giz); } }
+@media (hover: hover) { .indice a:hover { background: #0B0B0B; } .indice a:hover .mini-gravura { border-color: var(--grafite); } }
+@media (max-width: 560px) {
+  .indice a { grid-template-columns: 72px 1fr auto; column-gap: 14px; }
+  .mini-gravura { width: 72px; }
+  .indice .nome { font-size: var(--t-base); }
+  .indice .nome .ico { display: none; }
+}
+.facto-gravura { aspect-ratio: 16 / 4; margin-bottom: 28px; }
+@media (max-width: 560px) { .facto-gravura { aspect-ratio: 16 / 6; } }
 
 .como { display: grid; gap: 14px; max-width: 38em; color: var(--grafite); }
 .como strong { color: var(--giz); font-weight: 600; }
@@ -524,3 +537,7 @@ fieldset.campo { border: 0; padding: 0; margin: 0; min-width: 0; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .cartao-inner { transition: none; }
 }
+.mini-gravura .gravura-svg .t { opacity: .38; }
+.mini-gravura .gravura-svg .m { opacity: .7; }
+.mini-gravura .gravura-svg .f { opacity: 1; }
+.mini-gravura .gravura-svg .letra { opacity: .6; }
