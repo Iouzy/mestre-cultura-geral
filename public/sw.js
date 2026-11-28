@@ -1,11 +1,11 @@
 // Service worker: o site funciona sem internet depois da primeira visita.
 // Estratégia: rede primeiro (para receber sempre a versão nova) e, sem rede, a cópia guardada.
 // A API (/api/) nunca é guardada.
-const CACHE = "mestre-cg-v7";
+const CACHE = "mestre-cg-v8";
 const ESSENCIAL = [
   "./", "css/style.css", "manifest.webmanifest",
   "js/icones.js", "js/data.js", "js/data2.js", "js/contexto-1.js", "js/contexto-2.js", "js/contexto-3.js",
-  "js/factos.js", "js/portugues.js", "js/bandeiras.js", "js/gravuras.js", "js/conquistas.js", "js/mapa-nomes.js", "js/mapa.js", "js/app.js", "img/icone-192.png",
+  "js/factos.js", "js/portugues.js", "js/bandeiras.js", "js/gravuras.js", "js/conquistas.js", "js/mapa-nomes.js", "js/mapa-sub.js", "js/mapa.js", "js/app.js", "img/icone-192.png",
 ];
 
 self.addEventListener("install", e => {

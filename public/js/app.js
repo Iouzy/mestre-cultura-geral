@@ -374,7 +374,7 @@ function rota() {
   if (r !== "mapa") sairMapa();
   switch (r) {
     case "": return ecraInicio();
-    case "mapa": return ecraMapa(a);
+    case "mapa": return ecraMapa(partesRota().slice(1));
     case "area": return CATEGORIAS[a] ? ecraArea(a) : ecraNaoEncontrado();
     case "licoes": return CATEGORIAS[a] ? ecraLicoes(a) : ecraNaoEncontrado();
     case "ler": return CATEGORIAS[a] ? ecraLista(a) : ecraNaoEncontrado();

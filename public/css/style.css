@@ -579,43 +579,86 @@ fieldset.campo { border: 0; padding: 0; margin: 0; min-width: 0; }
 /* ---------- Mapa do mundo ---------- */
 body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 .mapa-quadro {
-  position: relative; margin: 24px 0 0; aspect-ratio: 1000 / 540; max-height: max(320px, calc(100dvh - 230px));
+  position: relative; margin: 20px 0 0; aspect-ratio: 1000 / 540; max-height: max(320px, calc(100dvh - 230px));
   border: 1px solid var(--linha); border-radius: var(--r-l); background: var(--preto); overflow: hidden;
 }
-@media (max-width: 640px) { .mapa-quadro { aspect-ratio: 4 / 3.4; margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); border-radius: 0; border-left: 0; border-right: 0; } }
+@media (max-width: 640px) { .mapa-quadro { aspect-ratio: 4 / 3.6; margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); border-radius: 0; border-left: 0; border-right: 0; } }
 .mapa-carregar { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--grafite); font-size: var(--t-sm); }
-.mapa-svg { display: block; width: 100%; height: 100%; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.mapa-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .mapa-legenda {
-  position: absolute; left: 14px; bottom: 12px; pointer-events: none;
+  position: absolute; left: 14px; bottom: 12px; right: 14px; pointer-events: none;
   font-family: var(--serif); font-size: var(--t-md); color: var(--giz); text-shadow: 0 0 8px #000, 0 0 3px #000;
 }
+.mapa-afastar {
+  position: absolute; top: 10px; left: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 40px; padding: 0 12px 0 10px; border-radius: 99px; border: 1px solid var(--linha-forte);
+  background: rgba(0, 0, 0, .78); color: var(--giz); font-size: var(--t-sm); font-weight: 500;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: border-color .15s ease, transform .12s var(--curva-saida);
+}
+.mapa-afastar[hidden] { display: none; }
+.mapa-afastar:active { transform: scale(.96); }
+@media (hover: hover) { .mapa-afastar:hover { border-color: var(--grafite); } }
+
+/* Camadas: o mapa do país aparece por cima do mundo aproximado. */
+.mapa-mundo { transition: opacity .5s ease; }
+.mapa-pais { opacity: 0; transition: opacity .5s ease; pointer-events: none; }
+.mapa-quadro.em-pais .mapa-mundo { opacity: 0; pointer-events: none; }
+.mapa-quadro.em-pais .mapa-pais { opacity: 1; pointer-events: auto; }
+
 .mapa-svg .esfera { fill: none; stroke: var(--linha); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .mapa-svg .outros path { fill: none; stroke: #2E2E2E; stroke-width: .6; vector-effect: non-scaling-stroke; }
-.mapa-svg .pais {
+.mapa-svg .pais, .mapa-svg .sub1, .mapa-svg .sub2 {
   fill: var(--preto); stroke: var(--giz); stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke;
-  transition: fill .45s var(--curva-saida), stroke .45s ease, opacity .6s ease;
+  transition: fill .45s var(--curva-saida), stroke .45s ease, opacity .5s ease;
 }
-.mapa-svg.a-jogar .pais { stroke-width: .9; }
 .mapa-svg .ponto { stroke-width: 1; }
-/* No mapa de escolha, um continente realça-se todo ao passar por ele. */
-.mapa-svg.mundo .cont { cursor: pointer; }
-.mapa-svg.mundo .cont.realce .pais { fill: rgba(242, 179, 61, .2); stroke: var(--ouro); }
-.mapa-svg .cont.fora .pais, .mapa-svg .ponto.fora { stroke: #3A3A3A; fill: var(--preto); }
-.mapa-svg .ponto.fora { opacity: 0; }
-.mapa-svg .pais.achado { fill: var(--ouro); stroke: #000; }
-.mapa-svg .cont.fora .pais.achado { fill: #3A2C12; stroke: #3A3A3A; }
-.mapa-svg .pais.acendeu { animation: pais-acende .9s var(--curva-saida); }
+.mapa-svg .antartida { stroke: #5A5A5A; }
+
+/* Mundo: passar por um continente realça-o todo; aproximado, os outros ficam apagados. */
+.mapa-mundo.no-mundo .pais { cursor: pointer; }
+.mapa-mundo .realce, .mapa-mundo .realce .pais { fill: rgba(242, 179, 61, .2); stroke: var(--ouro); }
+.mapa-mundo.no-cont .pais { stroke-width: .9; cursor: pointer; }
+.mapa-mundo .cont.fora .pais, .mapa-mundo .ponto.fora, .mapa-mundo .antartida.fora { stroke: #3A3A3A; fill: var(--preto); }
+.mapa-mundo .ponto.fora { opacity: 0; pointer-events: none; }
+.mapa-mundo.no-cont .pais.realce { fill: #262626; stroke: var(--giz); }
+.mapa-mundo.a-jogar .pais { cursor: default; }
+.mapa-mundo.jogo-continentes .pais:not(.antartida) { stroke: #6B6B6B; }
+
+/* País: no nível do país vêem-se as regiões; dentro de uma região, as divisões dela. */
+.mapa-pais .molduras rect { fill: none; stroke: var(--linha-forte); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.mapa-pais .sub1 { stroke-width: .9; cursor: pointer; }
+.mapa-pais .sub2 { fill: none; stroke: #3A3A3A; stroke-width: .5; pointer-events: none; opacity: .0; }
+.mapa-pais:not(.no-sub) .sub2 { opacity: .55; }
+.mapa-pais.no-sub .sub1.fora { stroke: #3A3A3A; }
+.mapa-pais.no-sub .sub1.atual { fill: var(--preto); stroke: var(--giz); stroke-width: 1.6; }
+.mapa-pais.no-sub .sub2.dentro { opacity: 1; stroke: var(--giz); stroke-width: .7; pointer-events: auto; fill: rgba(0, 0, 0, 0); cursor: pointer; }
+.mapa-pais.todos-n2 .sub2 { opacity: 1; stroke: #9A9A9A; stroke-width: .5; pointer-events: auto; fill: rgba(0, 0, 0, 0); }
+.mapa-pais.todos-n2 .sub1 { stroke-width: 1.4; }
+.mapa-pais .sub1.realce { fill: #262626; }
+/* Países com dois níveis: as regiões não têm traço; as fronteiras entre elas são um caminho à parte. */
+.mapa-pais.agrupado .sub1, .mapa-pais.agrupado.no-sub .sub1.atual, .mapa-pais.agrupado.no-sub .sub1.fora { stroke: none; }
+.mapa-pais .fronteiras { fill: none; stroke: var(--giz); stroke-width: .9; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.mapa-pais.todos-n2 .fronteiras { stroke-width: 1.4; }
+.mapa-pais .sub2.realce { fill: rgba(236, 234, 228, .14); }
+.mapa-pais .pontos .sub2 { opacity: 0; pointer-events: none; }
+.mapa-pais.no-sub .pontos .sub2.dentro, .mapa-pais.todos-n2 .pontos .sub2 { opacity: 1; pointer-events: auto; fill: var(--preto); stroke: var(--giz); }
+.mapa-pais.no-sub .pontos .sub1 { opacity: 0; pointer-events: none; }
+
+/* Jogo (seletores repetidos para ganharem às regras de cima) */
+.mapa-svg .achado.achado, .mapa-pais .sub2.achado.achado { fill: var(--ouro); stroke: #000; opacity: 1; }
+.mapa-svg .acendeu { animation: pais-acende .9s var(--curva-saida); }
 @keyframes pais-acende { 0% { fill: #FFFFFF; } 100% { fill: var(--ouro); } }
-.mapa-svg .pais.falta { fill: rgba(240, 106, 95, .28); stroke: var(--errado); }
-.mapa-svg .pais.apontado { fill: var(--giz); }
-.mapa-svg.festa .pais.achado { animation: pais-festa .9s var(--curva-saida) var(--atraso, 0ms) both; }
+.mapa-svg .falta.falta.falta { fill: rgba(240, 106, 95, .28); stroke: var(--errado); opacity: 1; }
+.mapa-svg .apontado.apontado.apontado { fill: var(--giz); }
+.mapa-svg.festa .achado { animation: pais-festa .9s var(--curva-saida) var(--atraso, 0ms) both; }
 @keyframes pais-festa { 0% { fill: var(--ouro); } 35% { fill: #FFF3D6; } 100% { fill: var(--ouro); } }
 .mapa-svg .rotulos-cont text {
   font-family: var(--serif); font-size: 15px; fill: var(--giz); text-anchor: middle; dominant-baseline: middle;
   paint-order: stroke; stroke: #000; stroke-width: 4px; stroke-linejoin: round; pointer-events: none;
   transition: opacity .4s ease;
 }
-.mapa-svg.a-jogar .rotulos-cont text { opacity: 0; }
+.mapa-mundo.no-cont .rotulos-cont text, .mapa-mundo.a-jogar .rotulos-cont text { opacity: 0; }
 .mapa-svg .efeitos { pointer-events: none; }
 .mapa-svg .onda { fill: none; stroke: var(--ouro); stroke-width: 1.5; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; animation: onda 1s var(--curva-saida) forwards; }
 @keyframes onda { from { transform: scale(.1); opacity: 1; } to { transform: scale(1); opacity: 0; } }
@@ -626,7 +669,30 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 }
 @keyframes rotulo-voa { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(var(--sobe, -18px)); } }
 
-.mapa-jogo { margin-top: 24px; }
+/* Opções de jogo de cada nível */
+.mapa-acoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 20px; }
+.mapa-acoes[hidden] { display: none; }
+.mapa-opcao {
+  display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 18px; min-height: 64px;
+  border: 1px solid var(--linha-forte); border-radius: var(--r-l); background: #070707; color: var(--giz);
+  animation: entrar .35s var(--curva-saida) both;
+  transition: border-color .15s ease, background-color .15s ease, transform .12s var(--curva-saida);
+}
+.mapa-opcao + .mapa-opcao { animation-delay: 60ms; }
+.mapa-opcao:active { transform: scale(.98); }
+.mapa-opcao .ico { width: 1.4em; height: 1.4em; color: var(--grafite); }
+.mapa-opcao span { display: grid; gap: 2px; }
+.mapa-opcao b { font-weight: 600; font-size: var(--t-base); }
+.mapa-opcao small { color: var(--grafite); font-size: var(--t-xs); }
+.mapa-opcao.principal { background: var(--ouro); border-color: var(--ouro); color: var(--preto); }
+.mapa-opcao.principal .ico, .mapa-opcao.principal small { color: rgba(0, 0, 0, .65); }
+@media (hover: hover) {
+  .mapa-opcao:not(.principal):hover { border-color: var(--grafite); background: #0F0F0F; }
+  .mapa-opcao.principal:hover { background: #FFC457; }
+}
+.mapa-a-carregar { padding: 18px 0; }
+
+.mapa-jogo { margin-top: 20px; }
 .mapa-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .mapa-barra .entrada { flex: 1 1 16rem; font-size: max(16px, var(--t-md)); min-height: 52px; }
 .mapa-conta { font-size: var(--t-md); color: var(--grafite); min-width: 4.5em; display: inline-block; }
@@ -639,18 +705,6 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 .mapa-jogo.terminado .entrada { opacity: .5; }
 .entrada.abanar { animation: abanar .35s ease; border-color: var(--errado); }
 
-.mapa-continentes { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.mapa-cont {
-  display: grid; gap: 2px; padding: 16px 18px; border: 1px solid var(--linha); border-radius: var(--r-l);
-  text-decoration: none; background: #070707; transition: border-color .15s ease, background-color .15s ease, transform .12s var(--curva-saida);
-}
-.mapa-cont:active { transform: scale(.98); }
-.mapa-cont b { font-family: var(--serif); font-size: var(--t-md); font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
-.mapa-cont span { color: var(--grafite); font-size: var(--t-sm); }
-.mapa-cont small { color: var(--grafite); font-size: var(--t-xs); margin-bottom: 8px; }
-.mapa-cont.todos { border-color: var(--linha-forte); }
-@media (hover: hover) { .mapa-cont:hover { border-color: var(--ouro); background: #0C0A06; } }
-
 .mapa-fim { margin-top: 28px; padding: 20px 22px; border: 1px solid var(--linha-forte); border-radius: var(--r-l); animation: entrar .4s var(--curva-saida); }
 .mapa-fim.completo { border-color: var(--ouro); }
 .mapa-fim h2 { font-family: var(--serif); font-size: var(--t-lg); }
@@ -662,6 +716,7 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 .mapa-lista li.novo { animation: chip-entra .5s var(--curva-saida); border-color: var(--ouro); }
 @keyframes chip-entra { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
 .mapa-lista.faltou li { border-color: rgba(240, 106, 95, .5); color: #F4A39C; }
+.mapa-sair { margin-top: 20px; }
 @media (max-width: 640px) {
   .mapa-barra { gap: 8px 12px; }
   .mapa-barra .entrada { flex-basis: 100%; }

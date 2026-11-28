@@ -41,7 +41,9 @@ const EN = {
 
 const LARG = 1000;
 const simpl = simplify(presimplify(topo), quantile(presimplify(topo), 0.35));
-const feats = feature(simpl, simpl.objects.countries).features.filter(f => f.properties.name !== "Antarctica");
+const todasFeats = feature(simpl, simpl.objects.countries).features;
+const feats = todasFeats.filter(f => f.properties.name !== "Antarctica");
+const antartida = todasFeats.find(f => f.properties.name === "Antarctica");
 // Os países muito pequenos (Vaticano, Mónaco...) ficam com o desenho original, sem simplificar.
 const originais = new Map(feature(topo, topo.objects.countries).features.map(f => [f.properties.name, f]));
 // Tuvalu não vem nos dados 1:50m: fica como ponto.
@@ -99,7 +101,12 @@ for (const [c, fs] of Object.entries(porCodigo)) {
   const [lx, ly] = p.centroid(maior);
   let d = fs.map(caminho).join("");
   if (p.area(geom) < 30) d = fs.map(f => caminho(originais.get(f.properties.name))).join("");
-  paises[c] = { d, p: [r1(lx), r1(ly)], b: [x0, y0, x1, y1].map(r1), a: r1(p.area(geom)) };
+  // Caixa da parte principal (sem territórios longe, ex.: Guiana Francesa), para aproximar o mapa ao país.
+  const polsTodos = fs.flatMap(f => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).map(c => ({ type: "Polygon", coordinates: c })));
+  const amax = Math.max(...polsTodos.map(g => p.area(g)));
+  const principais = { type: "GeometryCollection", geometries: polsTodos.filter(g => p.area(g) >= amax * .2) };
+  const [[m0, n0], [m1, n1]] = p.bounds(principais);
+  paises[c] = { m: [m0, n0, m1, n1].map(r1), d, p: [r1(lx), r1(ly)], b: [x0, y0, x1, y1].map(r1), a: r1(p.area(geom)) };
 }
 const tv = proj([179.2, -8.5]);
 paises.tv = { d: "", p: tv.map(r1), b: [tv[0], tv[1], tv[0], tv[1]].map(r1), a: 0 };
@@ -123,4 +130,4 @@ const continentes = {
 const contorno = d3.geoPath(proj)({ type: "Sphere" });
 process.stdout.write(
   "// Gerado por ferramentas/gerar-mapa.mjs a partir de Natural Earth 1:50m (domínio público). Não editar à mão.\n" +
-  "const MAPA_GEO = " + JSON.stringify({ largura: LARG, altura: ALT, esfera: caminho({ type: "Sphere" }) || contorno, continentes, paises, outros }) + ";\n");
+  "const MAPA_GEO = " + JSON.stringify({ largura: LARG, altura: ALT, esfera: caminho({ type: "Sphere" }) || contorno, continentes, paises, outros, antartida: { d: caminho(antartida), p: proj([0, -80]).map(r1) } }) + ";\n");
