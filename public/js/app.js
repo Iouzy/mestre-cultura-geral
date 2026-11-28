@@ -163,7 +163,8 @@ function juntar(a, b) {
            melhor: Math.max(a.melhor || 0, b.melhor || 0, a.streak || 0, b.streak || 0),
            dias: juntarDias(a.dias, b.dias),
            marcos: juntarMarcos(a.marcos, b.marcos),
-           conquistas: juntarConquistas(a.conquistas, b.conquistas) };
+           conquistas: juntarConquistas(a.conquistas, b.conquistas),
+           mapa: juntarMapa(a.mapa, b.mapa) };
 }
 function juntarDias(a = {}, b = {}) {
   const r = { ...a };
@@ -275,12 +276,7 @@ function registar(p, certo) {
   estado.prog[p.id] = r;
   if (sessao?.novasDominadas && caixaAntes < CAIXA_DOMINADA && r.caixa >= CAIXA_DOMINADA) sessao.novasDominadas.push(p);
 
-  const d = hoje();
-  if (estado.ultimoDia !== d) {
-    estado.streak = estado.ultimoDia === ontem() ? estado.streak + 1 : 1;
-    estado.ultimoDia = d;
-  }
-  estado.melhor = Math.max(estado.melhor || 0, estado.streak);
+  contarDia();
   anotarDia({ r: 1, c: certo ? 1 : 0, xp: ganho });
   const hora = new Date().getHours();
   if (hora >= 5 && hora < 8) marcar("madrugador", true);
@@ -291,6 +287,23 @@ function registar(p, certo) {
 }
 
 // Registo por dia (para as estatísticas): respostas, certas e XP.
+// Hoje conta para a sequência de dias.
+function contarDia() {
+  const d = hoje();
+  if (estado.ultimoDia !== d) {
+    estado.streak = estado.ultimoDia === ontem() ? estado.streak + 1 : 1;
+    estado.ultimoDia = d;
+  }
+  estado.melhor = Math.max(estado.melhor || 0, estado.streak);
+}
+
+// XP ganho fora das perguntas (ex.: no mapa do mundo).
+function ganharXP(n) {
+  estado.xp += n;
+  contarDia();
+  anotarDia({ xp: n });
+}
+
 function anotarDia({ r = 0, c = 0, xp = 0 }) {
   estado.dias = estado.dias || {};
   const dia = estado.dias[hoje()] || (estado.dias[hoje()] = { r: 0, c: 0, xp: 0 });
@@ -358,8 +371,10 @@ function rota() {
   navId++;
   const [r, a] = partesRota();
   marcarNav(r);
+  if (r !== "mapa") sairMapa();
   switch (r) {
     case "": return ecraInicio();
+    case "mapa": return ecraMapa(partesRota().slice(1));
     case "area": return CATEGORIAS[a] ? ecraArea(a) : ecraNaoEncontrado();
     case "licoes": return CATEGORIAS[a] ? ecraLicoes(a) : ecraNaoEncontrado();
     case "ler": return CATEGORIAS[a] ? ecraLista(a) : ecraNaoEncontrado();
@@ -424,6 +439,7 @@ function ecraInicio() {
       <div class="mais-modos">
         <button class="botao-texto" type="button" id="relampago">${icone("timer")}Relâmpago de 60 segundos</button>
         <button class="botao-texto" type="button" id="mistura">${icone("shuffle")}Mistura de tudo</button>
+        <a class="botao-texto" href="#/mapa">${icone("map")}Mapa do mundo</a>
         <button class="botao-texto" type="button" id="bandeiras">${icone("flag")}Bandeiras do mundo</button>
         <a class="botao-texto" href="#/desafiar">${icone("swords")}Desafiar um amigo</a>
       </div>
@@ -502,6 +518,7 @@ function ecraArea(cat) {
         <li><button class="modo" type="button" id="m-quiz">${icone("list")}<span><b>Quiz de 10 perguntas</b><span>Escolha múltipla, com explicação depois de cada resposta.</span></span></button></li>
         <li><button class="modo" type="button" id="m-longo">${icone("dumbbell")}<span><b>Treino intenso de 25 perguntas</b><span>Para avançar depressa nesta área.</span></span></button></li>
         <li><button class="modo" type="button" id="m-cartoes">${icone("layers")}<span><b>Cartões</b><span>Lê a pergunta, pensa, vira o cartão e diz se sabias.</span></span></button></li>
+        ${cat === "geografia" ? `<li><a class="modo" href="#/mapa">${icone("map")}<span><b>Mapa do mundo</b><span>Escreve todos os países de cada continente e vê-os acender no mapa.</span></span></a></li>` : ""}
         <li><a class="modo" href="#/ler/${cat}">${icone("book")}<span><b>Ler tudo</b><span>Todas as respostas desta área, como apontamentos.</span></span></a></li>
         <li><a class="modo" href="#/licoes/${cat}">${icone("cap")}<span><b>Todas as lições</b><span>${fmt(minhas.filter(licaoFeita).length)} de ${fmt(minhas.length)} concluídas.</span></span></a></li>
       </ul>

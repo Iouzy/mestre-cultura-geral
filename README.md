@@ -26,6 +26,10 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 
 - **Conquistas e medalhas** (`#/conquistas`): 17 conquistas com medalhas de bronze, prata e ouro (43 no total), aviso quando se desbloqueia uma e lista no ecrã de resultado. Contam também o progresso antigo.
 
+- **Mapa do mundo** (`#/mapa`): mapa a preto com os contornos a branco, em camadas. No mundo: *Jogar continentes* ou *Jogar países*. Toca num continente e o mapa aproxima-se: *Jogar países da Europa*. Toca num país e aparece o mapa dele: *Jogar distritos de Portugal* (ou estados, províncias, regiões… de quase todos os países). Toca num distrito: *Jogar concelhos de Lisboa*. Também dá para jogar todos os concelhos de Portugal de uma vez. Cada nome certo acende a dourado; no fim, o que faltou fica a vermelho. Relógio, recordes de cada jogo (guardados na conta) e XP.
+  - Segundo nível (concelhos, departamentos, províncias…): Portugal (308 concelhos), França, Itália, Espanha, Reino Unido, Rússia, Irlanda, Filipinas, Tailândia e mais alguns.
+  - Dados: [Natural Earth](https://www.naturalearthdata.com/) (domínio público), CAOP da DGT para os concelhos do continente, geoBoundaries (CC BY 4.0) para a Madeira e os Açores. Gerados por `ferramentas/gerar-mapa.mjs` e `ferramentas/gerar-paises.mjs`; cada país só é descarregado quando se abre.
+
 ## Estrutura
 ```
 public/                 site estático (HTML, CSS, JS)
@@ -33,6 +37,10 @@ public/                 site estático (HTML, CSS, JS)
   js/factos.js          frases de facto e contexto extra para cada tema
   js/app.js             lógica, router, sincronização e ranking
   js/icones.js          ícones SVG (Lucide, licença ISC)
+  js/mapa.js, mapa-nomes.js   jogo do mapa do mundo e nomes aceites de cada país
+  js/mapa-geo.js        fronteiras do mundo já projetadas (gerado; só carrega ao abrir o mapa)
+  js/mapa-sub.js        índice dos países com subdivisões (gerado)
+  dados/mapa/<código>.json   mapa de cada país com as subdivisões (gerado)
   js/portugues.js       português correto nas perguntas geradas (artigos e contrações)
   sw.js, manifest.webmanifest   funciona sem internet e instala-se como app
 functions/_middleware.js     pré-visualização dos links de desafio (WhatsApp, etc.)
