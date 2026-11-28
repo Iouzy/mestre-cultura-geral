@@ -26,6 +26,8 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 
 - **Conquistas e medalhas** (`#/conquistas`): 17 conquistas com medalhas de bronze, prata e ouro (43 no total), aviso quando se desbloqueia uma e lista no ecrã de resultado. Contam também o progresso antigo.
 
+- **Mapa do mundo** (`#/mapa`): mapa a preto com os contornos dos países a branco. Clica num continente e o mapa aproxima-se; escreve os países um a um e cada um acende a dourado. Também há o modo "Mundo inteiro" (197 países). Contador, relógio, recordes por continente, XP e os que faltaram a vermelho no fim. Aceita nomes sem acentos e variantes (ex.: Holanda, Irã, EUA). Fronteiras de [Natural Earth](https://www.naturalearthdata.com/) (domínio público), geradas por `ferramentas/gerar-mapa.mjs`.
+
 ## Estrutura
 ```
 public/                 site estático (HTML, CSS, JS)
@@ -33,6 +35,8 @@ public/                 site estático (HTML, CSS, JS)
   js/factos.js          frases de facto e contexto extra para cada tema
   js/app.js             lógica, router, sincronização e ranking
   js/icones.js          ícones SVG (Lucide, licença ISC)
+  js/mapa.js, mapa-nomes.js   jogo do mapa do mundo e nomes aceites de cada país
+  js/mapa-geo.js        fronteiras já projetadas (gerado; só carrega ao abrir o mapa)
   js/portugues.js       português correto nas perguntas geradas (artigos e contrações)
   sw.js, manifest.webmanifest   funciona sem internet e instala-se como app
 functions/_middleware.js     pré-visualização dos links de desafio (WhatsApp, etc.)
