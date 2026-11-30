@@ -15,6 +15,7 @@
 //   POST /api/desafio                 { nome?, cat, perguntas:[{id, opcoes}] } → { id }
 //   GET  /api/desafio/:id                                           → { desafio, resultados }
 //   POST /api/desafio/:id/resultado   { nome?, certas, total, tempo_ms } → { ok, resultados }
+//   POST /api/diario                  { dia, perguntas }            → { id }      (desafio do dia: o primeiro cria-o)
 //   POST /api/transferencia           { dados }                     → { id }      (mudança de domínio)
 //   GET  /api/transferencia/:id                                     → { dados }   (só uma vez, 15 min)
 
@@ -378,6 +379,24 @@ export async function onRequest({ request, env, params }) {
         ).bind(id, nome, certas, total, tempo, Date.now()).run();
         return json({ ok: true, jaJogou: !r.meta.changes, nome, resultados: await resultadosDesafio(db, id) });
       }
+    }
+
+    // ----- Desafio do dia -----
+    // O primeiro a abrir o desafio de hoje envia as perguntas; os seguintes recebem as mesmas.
+    if (rota === "diario" && m === "POST") {
+      const body = await lerJson(request);
+      const dia = typeof body?.dia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.dia) ? body.dia : null;
+      const perto = [-1, 0, 1].map(k => new Date(Date.now() + k * 86400000).toISOString().slice(0, 10));
+      if (!dia || !perto.includes(dia)) return erro("Dia inválido.");
+      const perguntas = body?.perguntas;
+      const valida = Array.isArray(perguntas) && perguntas.length === 10 &&
+        perguntas.every(p => p && typeof p.id === "string" && p.id.length <= 20 && Array.isArray(p.opcoes) &&
+          p.opcoes.length >= 2 && p.opcoes.length <= 4 && p.opcoes.every(o => typeof o === "string" && o.length <= 200));
+      if (!valida) return erro("Desafio inválido.");
+      const id = "D" + dia.replace(/-/g, "");
+      await db.prepare("INSERT OR IGNORE INTO desafios (id, criador, cat, perguntas, criado_em) VALUES (?, 'Desafio do dia', NULL, ?, ?)")
+        .bind(id, JSON.stringify(perguntas.map(p => ({ id: p.id, opcoes: p.opcoes }))), Date.now()).run();
+      return json({ id });
     }
 
     // ----- Mudança de domínio -----

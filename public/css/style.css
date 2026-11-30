@@ -722,3 +722,64 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
   .mapa-barra .entrada { flex-basis: 100%; }
   .mapa-barra .btn { margin-left: auto; min-height: 40px; }
 }
+
+/* ---------- Jogos ---------- */
+.modo .recorde { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--ouro); font-size: var(--t-xs); font-weight: 500; }
+.modo .recorde .ico { width: 14px; height: 14px; margin: 0; color: var(--ouro); }
+.secao-cabeca { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.secao-cabeca .link { font-size: var(--t-sm); }
+.filtros { display: flex; gap: 8px; overflow-x: auto; margin: 24px calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter) 4px; scrollbar-width: none; }
+.filtros::-webkit-scrollbar { display: none; }
+.filtro {
+  flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 99px;
+  border: 1px solid var(--linha-forte); color: var(--grafite); font-size: var(--t-sm); text-decoration: none; white-space: nowrap;
+  transition: border-color .15s ease, color .15s ease;
+}
+.filtro[aria-current] { border-color: var(--ouro); color: var(--giz); }
+@media (hover: hover) { .filtro:hover { color: var(--giz); border-color: var(--grafite); } }
+
+.diario-cartao {
+  display: grid; grid-template-columns: 44px 1fr 20px; gap: 14px; align-items: center; margin-top: 28px; padding: 16px 18px;
+  border: 1px solid var(--linha-forte); border-radius: var(--r-l); text-decoration: none; color: var(--giz);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.diario-cartao b { display: block; font-weight: 500; }
+.diario-cartao .sub { display: block; font-size: var(--t-sm); margin-top: 2px; }
+.diario-icone { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: rgba(242, 179, 61, .12); color: var(--ouro); }
+.diario-cartao > .ico { color: var(--grafite); }
+@media (hover: hover) { .diario-cartao:hover { border-color: var(--grafite); background: #0B0B0B; } }
+
+.vidas { display: inline-flex; gap: 2px; vertical-align: -3px; }
+.vida .ico { width: 18px; height: 18px; color: var(--errado); fill: var(--errado); }
+.vida.perdida .ico { color: var(--linha-forte); fill: none; }
+.recorde-novo { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ouro); font-weight: 500; }
+.opcao.tirada { opacity: .25; }
+#ajuda5050 { gap: 10px; }
+#ajuda5050 .sub { font-weight: 400; }
+
+/* Verdadeiro ou falso */
+.vf { margin-top: 28px; display: grid; gap: 20px; }
+.vf-cartao {
+  position: relative; min-height: 15rem; display: flex; flex-direction: column; justify-content: center; gap: 14px;
+  padding: 28px 24px; border: 1px solid var(--linha-forte); border-radius: var(--r-l); background: #070707;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab;
+  transition: transform .3s var(--curva-saida), opacity .3s ease, border-color .2s ease;
+}
+.vf-cartao.a-arrastar { transition: none; cursor: grabbing; }
+.vf-cartao.entra { animation: vf-entra .28s var(--curva-saida); }
+@keyframes vf-entra { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.vf-cartao.tende-sim { border-color: var(--certo); }
+.vf-cartao.tende-nao { border-color: var(--errado); }
+.vf-cartao.ok { border-color: var(--certo); background: var(--certo-fundo); }
+.vf-cartao.ko { border-color: var(--errado); background: var(--errado-fundo); }
+.vf-area { display: flex; align-items: center; gap: 8px; color: var(--grafite); font-size: var(--t-sm); margin: 0; }
+.vf-pergunta { font-family: var(--serif); font-size: var(--t-lg); line-height: 1.25; margin: 0; }
+.vf-proposta { font-size: var(--t-md); font-weight: 600; color: var(--ouro); margin: 0; }
+.vf-veredicto { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; }
+.vf-cartao.ok .vf-veredicto { color: var(--certo); }
+.vf-cartao.ko .vf-veredicto { color: var(--errado); }
+.vf-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vf-botoes .btn { justify-content: center; }
+.vf-dica { margin: 0; text-align: center; }
+@media (hover: hover) and (pointer: fine) { .vf-dica { display: none; } }
+@media (prefers-reduced-motion: reduce) { .vf-cartao, .vf-cartao.entra { animation: none; transition: border-color .2s ease; } }
