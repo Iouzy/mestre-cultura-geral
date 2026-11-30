@@ -819,7 +819,7 @@ function responder(k) {
   const ultima = s.i + 1 >= s.perguntas.length || s.vidas === 0 || (s.escada && !certo);
   const texto = !ultima ? "Seguinte" : s.licao ? "Terminar a lição" : "Ver resultado";
   const pais = paisDe(p);
-  const bandeiraFb = pais && (p.inv || FONTES_PAIS_B.has(p.fonte)) ? imgBandeira(pais, "bandeira-peq", `Bandeira ${prep("de", pais)}`) : "";
+  const bandeiraFb = pais && (p.inv || p.fonte === "bandeiras" || FONTES_PAIS_B.has(p.fonte)) ? imgBandeira(pais, "bandeira-peq", `Bandeira ${prep("de", pais)}`) : "";
   const fb = document.getElementById("fb");
   fb.innerHTML = `
     <div class="painel-conteudo">
