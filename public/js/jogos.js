@@ -44,6 +44,17 @@ const JOGOS = [
   { id: "escreve", grupo: "pensar", icone: "keyboard", nome: "Escreve todos", desc: "Os planetas, os reis de Portugal, os países da UE… Quantos sabes de cor?",
     abrir: () => ecraEscreveTodos(), areas: ["portugal", "historia", "mitologia"] },
 
+  { id: "mais-menos", grupo: "pensar", icone: "arrow-up-down", nome: "Mais ou menos", desc: "Que país tem mais habitantes? O que aconteceu primeiro? Quantas acertas seguidas?",
+    abrir: () => ecraMaisMenos(), areas: ["geografia", "historia"] },
+  { id: "ordenar", grupo: "pensar", icone: "list-ordered", nome: "Ordenar", desc: "Põe cinco coisas pela ordem certa: datas, países, planetas, reis…",
+    abrir: () => iniciarOrdenar(), recorde: "ordenar", unidade: ["ponto", "pontos"], areas: ["historia"] },
+  { id: "pares", grupo: "pensar", icone: "link", nome: "Liga os pares", desc: "Países e capitais, livros e autores, deuses gregos e romanos…",
+    abrir: () => iniciarPares(), recorde: "pares", unidade: ["ponto", "pontos"] },
+  { id: "pistas", grupo: "pensar", icone: "search", nome: "Pistas", desc: "Adivinha o país com o menor número de pistas.",
+    abrir: () => iniciarPistas(), recorde: "pistas", unidade: ["ponto", "pontos"], areas: ["geografia"] },
+  { id: "linha-tempo", grupo: "pensar", icone: "history", nome: "Linha do tempo", desc: "Em que ano foi? Quanto mais perto, mais pontos.",
+    abrir: () => iniciarLinhaTempo(), recorde: "linha-tempo", unidade: ["ponto", "pontos"], areas: ["historia", "portugal"] },
+
   { id: "diario", grupo: "amigos", icone: "calendar", nome: "Desafio do dia", desc: "As mesmas 10 perguntas para toda a gente, com placar do dia.",
     href: "#/diario" },
   { id: "desafiar", grupo: "amigos", icone: "swords", nome: "Desafiar um amigo", desc: "Cria um link com 10 perguntas e vê quem sabe mais.",
@@ -920,3 +931,366 @@ function iniciarTabelaSimbolos() {
     falha: r => `<li><p class="q">${esc(nomeEl(r.z))}</p><p class="a">${esc(ELEMENTOS[r.z - 1][1])}</p></li>`,
   });
 }
+
+// =====================================================================
+//  Dados partilhados: acontecimentos com data e números dos países.
+// =====================================================================
+let _acontecimentos = null;
+function acontecimentos() {
+  if (_acontecimentos) return _acontecimentos;
+  const anos = TABELAS.find(t => t.id === "anos").itens.map(([ev, ano]) => [parseInt(ano, 10), ev]).filter(([a]) => Number.isFinite(a));
+  const vistos = new Set();
+  _acontecimentos = [...anos, ...ACONTECIMENTOS_EXTRA].filter(([a, ev]) => !vistos.has(ev) && vistos.add(ev)).map(([ano, nome]) => ({ ano, nome }));
+  return _acontecimentos;
+}
+const fmtAno = a => a < 0 ? `${fmt(-a)} a.C.` : String(a);
+const paisesComDados = () => Object.keys(PAISES_MAPA).filter(c => JOGOS_GEO[c] && JOGOS_GEO[c][0] >= 100000);
+const popDe = c => JOGOS_GEO[c][0], areaDe = c => JOGOS_GEO[c][1];
+function fmtPop(n) {
+  if (n >= 1e9) return `${(n / 1e9).toLocaleString("pt-PT", { maximumFractionDigits: 2 })} mil milhões`;
+  if (n >= 1e6) return `${(n / 1e6).toLocaleString("pt-PT", { maximumFractionDigits: n >= 1e7 ? 0 : 1 })} milhões`;
+  return `${fmt(Math.round(n / 1000) * 1000)}`;
+}
+const fmtArea = n => `${fmt(n >= 10000 ? Math.round(n / 1000) * 1000 : n)} km²`;
+
+// =====================================================================
+//  Mais ou menos: o segundo tem mais ou menos do que o primeiro?
+//  Acertas e o segundo passa a ser o primeiro. Um erro acaba o jogo.
+// =====================================================================
+const TEMAS_MAIS_MENOS = {
+  populacao: { nome: "População", sub: "Que país tem mais habitantes?", icone: "users",
+    itens: () => paisesComDados().map(c => ({ id: c, nome: nomePais(c), valor: popDe(c), texto: `${fmtPop(popDe(c))} de habitantes`, img: c })),
+    pergunta: (a, b) => `${maiuscula(nomeComArtigo(b.id))} tem mais ou menos habitantes do que ${nomeComArtigo(a.id)}?`, mais: "Mais", menos: "Menos" },
+  area: { nome: "Área", sub: "Que país é maior?", icone: "map",
+    itens: () => paisesComDados().map(c => ({ id: c, nome: nomePais(c), valor: areaDe(c), texto: fmtArea(areaDe(c)), img: c })),
+    pergunta: (a, b) => `${maiuscula(nomeComArtigo(b.id))} é maior ou mais pequeno do que ${nomeComArtigo(a.id)}?`, mais: "Maior", menos: "Mais pequeno" },
+  datas: { nome: "Datas da história", sub: "O que aconteceu primeiro?", icone: "history",
+    itens: () => acontecimentos().map((e, k) => ({ id: k, nome: e.nome, valor: e.ano, texto: fmtAno(e.ano) })),
+    pergunta: (a, b) => `Isto aconteceu antes ou depois?`, mais: "Depois", menos: "Antes" },
+};
+function ecraMaisMenos() {
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], ["Mais ou menos"]])}
+    <h1 class="titulo">Mais ou menos</h1>
+    <p class="sub">Vês um valor e adivinhas se o seguinte é maior ou menor. Quantas acertas seguidas?</p>
+    <ul class="modos" style="margin-top:24px">${Object.entries(TEMAS_MAIS_MENOS).map(([id, t]) => `<li><button class="modo" type="button" data-tema="${id}">${icone(t.icone)}<span><b>${esc(t.nome)}</b><span>${esc(t.sub)}</span>${recordeDeJogo(`mais-menos:${id}`) ? `<span class="recorde">${icone("trophy")}Recorde: ${plural(recordeDeJogo(`mais-menos:${id}`), "seguida", "seguidas")}</span>` : ""}</span></button></li>`).join("")}</ul>`, { titulo: "Mais ou menos" });
+  main.querySelectorAll("[data-tema]").forEach(b => b.onclick = () => iniciarMaisMenos(b.dataset.tema));
+}
+function iniciarMaisMenos(tema) {
+  const t = TEMAS_MAIS_MENOS[tema];
+  const fila = baralhar(t.itens());
+  const j = novoJogo({ nome: `Mais ou menos: ${t.nome}`, tema, t, fila, k: 1, a: fila[0], b: null });
+  j.terminar = () => terminarMaisMenos();
+  j.tecla = e => {
+    if (j.bloqueado) return;
+    if (e.key === "ArrowUp" || e.key === "2") { e.preventDefault(); responderMaisMenos(true); }
+    if (e.key === "ArrowDown" || e.key === "1") { e.preventDefault(); responderMaisMenos(false); }
+  };
+  proximoMaisMenos();
+}
+function proximoMaisMenos() {
+  const j = jogo, t = j.t;
+  // O seguinte não pode ter o mesmo valor (não haveria resposta certa).
+  while (j.k < j.fila.length && j.fila[j.k].valor === j.a.valor) j.k++;
+  if (j.k >= j.fila.length) return terminarMaisMenos();
+  j.b = j.fila[j.k++];
+  j.bloqueado = false;
+  const cartao = (x, revelar) => `<div class="mm-cartao">
+      ${x.img ? imgPais(x.img, "bandeira-media", "") : `<span class="mm-icone">${icone(t.icone)}</span>`}
+      <p class="mm-nome">${esc(x.nome)}</p>
+      <p class="mm-valor" ${revelar ? "" : `id="mm-oculto"`}>${revelar ? esc(x.texto) : "?"}</p>
+    </div>`;
+  render(`
+    ${topoJogo({ progresso: Math.min(100, j.certas * 5), contador: `${plural(j.certas, "seguida", "seguidas")}`, contexto: `Mais ou menos: ${t.nome}`, icone: t.icone })}
+    <div class="mm">
+      ${cartao(j.a, true)}
+      <p class="mm-vs" aria-hidden="true">vs</p>
+      ${cartao(j.b, false)}
+    </div>
+    <h1 class="pergunta mm-pergunta">${esc(t.pergunta(j.a, j.b))}</h1>
+    <div class="vf-botoes">
+      <button class="btn grande" type="button" id="mm-menos" aria-keyshortcuts="ArrowDown">${icone(j.tema === "datas" ? "back" : "arrow-down")}${t.menos}</button>
+      <button class="btn grande" type="button" id="mm-mais" aria-keyshortcuts="ArrowUp">${icone(j.tema === "datas" ? "chevron" : "arrow-up")}${t.mais}</button>
+    </div>
+    <div class="ronda-fb" id="ronda-fb" aria-live="polite"></div>`, { titulo: "Mais ou menos", sessao: true, foco: true });
+  document.getElementById("sair").onclick = () => terminarMaisMenos();
+  document.getElementById("mm-mais").onclick = () => responderMaisMenos(true);
+  document.getElementById("mm-menos").onclick = () => responderMaisMenos(false);
+}
+function responderMaisMenos(mais) {
+  const j = jogo;
+  if (!j || j.bloqueado || j.acabou) return;
+  j.bloqueado = true;
+  const certo = mais === (j.b.valor > j.a.valor);
+  j.feitas++;
+  const oculto = document.getElementById("mm-oculto");
+  oculto.textContent = j.b.texto;
+  oculto.classList.add(certo ? "ok" : "ko");
+  document.querySelectorAll(".vf-botoes .btn").forEach(b => b.disabled = true);
+  if (certo) {
+    j.certas++;
+    ganharXpJogo(3);
+    anunciar(`Certo. ${j.b.texto}.`);
+    j.espera = setTimeout(() => { if (jogo !== j) return; j.a = j.b; proximoMaisMenos(); }, 1100);
+  } else {
+    anunciar(`Errado. ${j.b.texto}.`);
+    document.getElementById("ronda-fb").innerHTML = `<p class="estado ko">${icone("circle-x")}<span>Errado. ${esc(j.b.nome)}: ${esc(j.b.texto)}.</span></p>
+      <div class="botoes"><button class="btn principal grande" type="button" id="seguinte">Ver resultado</button></div>`;
+    document.getElementById("seguinte").onclick = () => terminarMaisMenos();
+    document.getElementById("seguinte").focus();
+  }
+}
+function terminarMaisMenos() {
+  const j = jogo;
+  if (!j || j.acabou) return;
+  j.acabou = true;
+  const chave = `mais-menos:${j.tema}`;
+  const antes = recordeDeJogo(chave);
+  const novo = guardarRecorde(chave, j.certas);
+  marcar("serie", j.certas);
+  fimDeJogo({ nome: j.nome, titulo: j.certas >= 15 ? "Fantástico." : j.certas >= 8 ? "Muito bem." : j.certas >= 3 ? "Bom caminho." : "Fica para a próxima.",
+    numero: fmt(j.certas), legenda: j.certas === 1 ? "certa seguida" : "certas seguidas", recordeNovo: novo, recordeAntes: antes,
+    unidade: ["seguida", "seguidas"], recomecar: () => iniciarMaisMenos(j.tema) });
+}
+
+// =====================================================================
+//  Ordenar: põe 5 coisas pela ordem certa (toca por ordem).
+// =====================================================================
+const TEMAS_ORDENAR = [
+  { id: "datas", nome: "Acontecimentos", criterio: "do mais antigo para o mais recente",
+    gerar: () => baralhar(acontecimentos()).slice(0, 5).map(e => ({ nome: e.nome, valor: e.ano, info: fmtAno(e.ano) })) },
+  { id: "populacao", nome: "População", criterio: "do que tem mais habitantes para o que tem menos",
+    gerar: () => baralhar(paisesComDados()).slice(0, 5).map(c => ({ nome: nomePais(c), valor: -popDe(c), info: fmtPop(popDe(c)) })) },
+  { id: "area", nome: "Área", criterio: "do maior para o mais pequeno",
+    gerar: () => baralhar(paisesComDados()).slice(0, 5).map(c => ({ nome: nomePais(c), valor: -areaDe(c), info: fmtArea(areaDe(c)) })) },
+  { id: "elementos", nome: "Número atómico", criterio: "do número atómico mais baixo para o mais alto",
+    gerar: () => baralhar(ELEMENTOS.filter(e => ELEMENTOS_CONHECIDOS.has(e[0]))).slice(0, 5).map(e => ({ nome: `${e[2]} (${e[1]})`, valor: e[0], info: `n.º ${e[0]}` })) },
+  { id: "reis", nome: "Reis de Portugal", criterio: "do primeiro a reinar para o último",
+    gerar: () => baralhar(LISTAS.find(l => l.id === "reis").itens.map((r, k) => ({ nome: r[0], valor: k, info: `${k + 1}.º rei` }))).slice(0, 5) },
+  { id: "planetas", nome: "Planetas", criterio: "do mais perto do Sol para o mais longe",
+    gerar: () => baralhar(LISTAS.find(l => l.id === "planetas").itens.map((p, k) => ({ nome: p[0], valor: k, info: `${k + 1}.º planeta` }))).slice(0, 5) },
+];
+function iniciarOrdenar() {
+  iniciarRondas({
+    id: "ordenar", nome: "Ordenar", icone: "list-ordered", pontos: true, xp: 2,
+    gerar: () => Array.from({ length: 6 }, (_, k) => {
+      const tema = TEMAS_ORDENAR[(k + Math.floor(Math.random() * TEMAS_ORDENAR.length)) % TEMAS_ORDENAR.length];
+      const itens = tema.gerar();
+      return { tema, itens, certa: itens.slice().sort((a, b) => a.valor - b.valor) };
+    }),
+    html: r => `<h1 class="pergunta">${esc(r.tema.nome)}</h1>
+      <p class="sub">Toca por ordem, ${esc(r.tema.criterio)}. Toca outra vez para tirar.</p>
+      <ol class="ordem-slots" id="ordem-slots">${r.itens.map((_, k) => `<li data-slot="${k}"><span class="num">${k + 1}</span><span class="nome-item"></span></li>`).join("")}</ol>
+      <ul class="ordem-opcoes" id="ordem-opcoes">${r.itens.map((it, k) => `<li><button class="opcao" type="button" data-o="${k}"><span>${esc(it.nome)}</span></button></li>`).join("")}</ul>
+      <div class="botoes"><button class="btn principal grande" type="button" id="ordem-ver" disabled>Verificar</button></div>`,
+    ligar: r => {
+      const escolha = [];
+      const desenhar = () => {
+        main.querySelectorAll("[data-slot]").forEach((li, k) => {
+          const it = escolha[k] != null ? r.itens[escolha[k]] : null;
+          li.querySelector(".nome-item").textContent = it ? it.nome : "";
+          li.classList.toggle("cheio", !!it);
+          li.dataset.o = escolha[k] ?? "";
+        });
+        main.querySelectorAll("[data-o]").forEach(b => { if (b.tagName === "BUTTON") b.classList.toggle("usada", escolha.includes(+b.dataset.o)); });
+        document.getElementById("ordem-ver").disabled = escolha.length < r.itens.length;
+      };
+      main.querySelectorAll("#ordem-opcoes [data-o]").forEach(b => b.onclick = () => {
+        if (jogo.respondida) return;
+        const o = +b.dataset.o, i = escolha.indexOf(o);
+        if (i >= 0) escolha.splice(i, 1); else escolha.push(o);
+        desenhar();
+      });
+      main.querySelectorAll("[data-slot]").forEach(li => li.onclick = () => {
+        if (jogo.respondida || li.dataset.o === "") return;
+        escolha.splice(escolha.indexOf(+li.dataset.o), 1);
+        desenhar();
+      });
+      document.getElementById("ordem-ver").onclick = () => {
+        const certos = escolha.filter((o, k) => r.itens[o] === r.certa[k]).length;
+        main.querySelectorAll("[data-slot]").forEach((li, k) => {
+          const ok = r.itens[escolha[k]] === r.certa[k];
+          li.classList.add(ok ? "ok" : "ko");
+          li.insertAdjacentHTML("beforeend", `<span class="info">${esc(r.itens[escolha[k]].info)}</span>`);
+        });
+        main.querySelectorAll("#ordem-opcoes button, #ordem-ver").forEach(b => b.disabled = true);
+        respostaRonda(certos === r.itens.length, { pontos: certos * 2, texto: certos === r.itens.length ? "Tudo no sítio." :
+          `${plural(certos, "no sítio certo", "no sítio certo")}. A ordem certa: ${r.certa.map(x => esc(x.nome)).join(" → ")}.` });
+        if (certos && certos < r.itens.length) { jogo.pontos += certos * 2; ganharXpJogo(certos, 1); }
+      };
+    },
+    falha: r => `<li><p class="q">${esc(r.tema.nome)}, ${esc(r.tema.criterio)}</p><p class="a">${r.certa.map(x => esc(x.nome)).join(" → ")}</p></li>`,
+  });
+}
+
+// =====================================================================
+//  Liga os pares: 5 de um lado, 5 do outro. Toca num e depois no par.
+// =====================================================================
+const FONTES_PARES_FORA = new Set(["bandeiras", "jogadores-equipa", "anos", "olimpicos", "mundiais"]);
+function iniciarPares() {
+  iniciarRondas({
+    id: "pares", nome: "Liga os pares", icone: "link", pontos: true, xp: 2,
+    gerar: () => baralhar(TABELAS.filter(t => !FONTES_PARES_FORA.has(t.id) && new Set(t.itens.map(i => i[1])).size >= 5)).slice(0, 5).map(t => {
+      const usados = new Set(), pares = [];
+      for (const [a, b] of baralhar(t.itens)) { if (usados.has(b) || usados.has(a)) continue; usados.add(a); usados.add(b); pares.push([a, b]); if (pares.length === 5) break; }
+      return { t, pares, direita: baralhar(pares.map(p => p[1])) };
+    }),
+    html: r => `<h1 class="pergunta">${esc(r.t.titulo)}</h1>
+      <p class="sub">Toca num da esquerda e depois no par dele à direita.</p>
+      <div class="pares">
+        <ul>${r.pares.map(([a], k) => `<li><button class="par" type="button" data-e="${k}">${esc(maiuscula(a))}</button></li>`).join("")}</ul>
+        <ul>${r.direita.map((b, k) => `<li><button class="par" type="button" data-d="${k}">${esc(maiuscula(b))}</button></li>`).join("")}</ul>
+      </div>`,
+    ligar: r => {
+      let sel = null, erros = 0, feitos = 0;
+      const esq = [...main.querySelectorAll("[data-e]")], dir = [...main.querySelectorAll("[data-d]")];
+      esq.forEach(b => b.onclick = () => { esq.forEach(x => x.classList.remove("sel")); sel = +b.dataset.e; b.classList.add("sel"); });
+      dir.forEach(b => b.onclick = () => {
+        if (sel === null || jogo.respondida) { dir.forEach(x => x.classList.remove("pisca")); return; }
+        const certo = r.pares[sel][1] === r.direita[+b.dataset.d];
+        if (certo) {
+          esq[sel].classList.remove("sel"); esq[sel].classList.add("ok"); b.classList.add("ok");
+          esq[sel].disabled = b.disabled = true; feitos++; sel = null;
+          anunciar("Par certo.");
+          if (feitos === r.pares.length) respostaRonda(true, { pontos: Math.max(1, 10 - erros * 2), texto: erros ? `Ligaste tudo, com ${plural(erros, "erro", "erros")}.` : "Sem erros." });
+        } else {
+          erros++;
+          b.classList.add("ko"); setTimeout(() => b.classList.remove("ko"), 500);
+          anunciar("Esse não é o par.");
+        }
+      });
+    },
+    falha: r => `<li><p class="q">${esc(r.t.titulo)}</p><p class="a">${r.pares.map(([a, b]) => `${esc(maiuscula(a))} → ${esc(b)}`).join("; ")}</p></li>`,
+  });
+}
+
+// =====================================================================
+//  Pistas: adivinha o país. As pistas vão do mais difícil ao mais fácil.
+// =====================================================================
+function valorTabela(id, pais) {
+  const t = TABELAS.find(t => t.id === id);
+  const it = t && t.itens.find(i => i[0] === pais);
+  return it ? it[1] : null;
+}
+function pistasDoPais(c) {
+  const nome = nomePais(c);
+  const nomeTab = Object.keys(CODIGO_PAIS).find(n => CODIGO_PAIS[n] === c) || nome;
+  const [pop, area, , , vz] = JOGOS_GEO[c];
+  const viz = vz ? vz.split(" ").filter(x => PAISES_MAPA[x]) : [];
+  const p = [];
+  p.push(`Tem cerca de ${fmtPop(pop)} de habitantes e ${fmtArea(area)}.`);
+  p.push(`Fica ${emNome(CONTINENTES_MAPA[PAISES_MAPA[c][1]])}.`);
+  const lingua = valorTabela("linguas-oficiais", nomeTab), moeda = valorTabela("moedas", nomeTab), gent = valorTabela("gentilicos", nomeTab);
+  const monumento = TABELAS.find(t => t.id === "monumentos-pais").itens.find(i => i[1] === nomeTab);
+  if (lingua) p.push(`Língua oficial: ${lingua.toLowerCase()}.`);
+  if (moeda) p.push(`Moeda: ${moeda}.`);
+  p.push(viz.length ? `Faz fronteira com ${plural(viz.length, "país", "países")}.` : "Não tem fronteiras terrestres com outros países.");
+  if (monumento) p.push(`Lá fica ${monumento[0]}.`);
+  if (gent) p.push(`Gentílico: ${gent.toLowerCase()}.`);
+  if (viz.length) p.push(`Vizinhos: ${listaPt(viz.slice(0, 4).map(nomePais))}${viz.length > 4 ? " e outros" : ""}.`);
+  const cap = valorTabela("capitais", nomeTab);
+  if (cap) p.push(`A capital é ${cap}.`);
+  if (temBandeira.has(c)) p.push({ bandeira: c });
+  return p;
+}
+function iniciarPistas() {
+  const candidatos = Object.keys(PAISES_MAPA).filter(c => JOGOS_GEO[c] && valorTabela("capitais", Object.keys(CODIGO_PAIS).find(n => CODIGO_PAIS[n] === c)));
+  iniciarRondas({
+    id: "pistas", nome: "Pistas", icone: "search", pontos: true, xp: 4,
+    gerar: () => baralhar(candidatos).slice(0, 5).map(c => ({ c, pistas: pistasDoPais(c), vistas: 1 })),
+    html: r => `<h1 class="pergunta">Que país é?</h1>
+      <ol class="pistas" id="pistas"></ol>
+      <p class="sub pequeno" id="dica-ronda">Quanto menos pistas precisares, mais pontos ganhas.</p>
+      <div class="escrever">
+        <label class="so-leitor" for="resposta">Nome do país</label>
+        <input class="entrada" id="resposta" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Escreve o país…">
+        <button class="btn" type="button" id="mais-pista">Mais uma pista</button>
+      </div>`,
+    ligar: r => {
+      const lista = document.getElementById("pistas");
+      const mostrar = () => {
+        lista.innerHTML = r.pistas.slice(0, r.vistas).map((p, k) => `<li class="${k === r.vistas - 1 ? "nova" : ""}">${typeof p === "string" ? esc(p) : `A bandeira: ${imgPais(p.bandeira, "bandeira-media", "Bandeira do país")}`}</li>`).join("");
+        document.getElementById("mais-pista").textContent = r.vistas >= r.pistas.length ? "Desistir" : "Mais uma pista";
+      };
+      mostrar();
+      const entrada = document.getElementById("resposta");
+      entrada.focus({ preventScroll: true });
+      const acabar = certo => {
+        entrada.disabled = true; document.getElementById("mais-pista").disabled = true;
+        r.vistas = r.pistas.length; mostrar();
+        const pontos = certo ? Math.max(1, 10 - (r.vistasAoAcertar - 1) * 1.5 | 0) : 0;
+        respostaRonda(certo, { pontos, texto: certo ? `${esc(nomePais(r.c))}, à ${r.vistasAoAcertar}.ª pista.` : `Era ${esc(nomeComArtigo(r.c))}.` });
+      };
+      entrada.addEventListener("input", () => { if (INDICE_PAISES.get(normPais(entrada.value)) === r.c) { r.vistasAoAcertar = r.vistas; acabar(true); } });
+      entrada.addEventListener("keydown", e => {
+        if (e.key !== "Enter" || jogo.respondida) return;
+        e.preventDefault();
+        const outro = INDICE_PAISES.get(normPais(entrada.value));
+        if (outro && outro !== r.c) {
+          dicaRonda(`Não é ${nomePais(outro)}. Aqui vai outra pista.`); abanarEl(entrada); entrada.select();
+          if (r.vistas < r.pistas.length) { r.vistas++; mostrar(); }
+        } else if (!outro && entrada.value.trim()) { dicaRonda("Não conhecemos esse país. Verifica a ortografia."); abanarEl(entrada); }
+      });
+      document.getElementById("mais-pista").onclick = () => {
+        if (r.vistas >= r.pistas.length) return acabar(false);
+        r.vistas++; mostrar(); entrada.focus({ preventScroll: true });
+      };
+    },
+    falha: r => `<li><p class="q">Pistas</p><p class="a">${esc(nomePais(r.c))}</p></li>`,
+  });
+}
+
+// =====================================================================
+//  Linha do tempo: em que ano foi? Quanto mais perto, mais pontos.
+// =====================================================================
+const ANO_MIN = -800, ANO_MAX = 2030;
+function iniciarLinhaTempo() {
+  iniciarRondas({
+    id: "linha-tempo", nome: "Linha do tempo", icone: "history", pontos: true, xp: 3,
+    gerar: () => baralhar(acontecimentos()).slice(0, 8).map(e => ({ e })),
+    html: r => {
+      const colocados = jogo.lista.slice(0, jogo.i).map(x => x.e);
+      return `<h1 class="pergunta">${esc(r.e.nome)}</h1>
+      <p class="sub">Em que ano foi? Anos antes de Cristo são negativos.</p>
+      <div class="linha-tempo" aria-hidden="true">
+        <div class="lt-eixo"></div>
+        ${colocados.map(e => `<span class="lt-marca" style="left:${posAno(e.ano)}%" title="${esc(e.nome)}: ${fmtAno(e.ano)}"></span>`).join("")}
+        <span class="lt-cursor" id="lt-cursor"></span>
+        <span class="lt-rotulo" style="left:0">800 a.C.</span><span class="lt-rotulo" style="left:${posAno(1000)}%">1000</span><span class="lt-rotulo" style="left:${posAno(1500)}%">1500</span><span class="lt-rotulo" style="left:100%">2030</span>
+      </div>
+      <div class="lt-controlo">
+        <label class="so-leitor" for="lt-ano">Ano</label>
+        <button class="btn" type="button" data-passo="-10">−10</button>
+        <button class="btn" type="button" data-passo="-1">−1</button>
+        <input class="entrada lt-ano" id="lt-ano" type="number" inputmode="numeric" min="${ANO_MIN}" max="${ANO_MAX}" value="1500">
+        <button class="btn" type="button" data-passo="1">+1</button>
+        <button class="btn" type="button" data-passo="10">+10</button>
+      </div>
+      <input class="lt-slider" id="lt-slider" type="range" min="0" max="1000" value="${Math.round(posAno(1500) * 10)}" aria-label="Escolher o ano na linha do tempo">
+      <div class="botoes"><button class="btn principal grande" type="button" id="lt-ok">Confirmar o ano</button></div>`;
+    },
+    ligar: r => {
+      const ano = document.getElementById("lt-ano"), slider = document.getElementById("lt-slider"), cursor = document.getElementById("lt-cursor");
+      const porAno = a => { a = Math.max(ANO_MIN, Math.min(ANO_MAX, Math.round(a))); ano.value = a; slider.value = Math.round(posAno(a) * 10); cursor.style.left = posAno(a) + "%"; };
+      porAno(1500);
+      slider.oninput = () => porAno(anoDePos(slider.value / 10));
+      ano.oninput = () => { const v = parseInt(ano.value, 10); if (Number.isFinite(v)) { slider.value = Math.round(posAno(v) * 10); cursor.style.left = posAno(v) + "%"; } };
+      main.querySelectorAll("[data-passo]").forEach(b => b.onclick = () => porAno((parseInt(ano.value, 10) || 0) + +b.dataset.passo));
+      ano.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("lt-ok").click(); } });
+      document.getElementById("lt-ok").onclick = () => {
+        const v = Math.max(ANO_MIN, Math.min(ANO_MAX, parseInt(ano.value, 10) || 0));
+        const erro = Math.abs(v - r.e.ano);
+        const pontos = Math.round(10 * Math.exp(-erro / 25));
+        main.querySelector(".linha-tempo").insertAdjacentHTML("beforeend", `<span class="lt-marca certa" style="left:${posAno(r.e.ano)}%"></span>`);
+        main.querySelectorAll(".lt-controlo button, #lt-ok, #lt-slider, #lt-ano").forEach(x => x.disabled = true);
+        respostaRonda(erro <= 25, { pontos: Math.max(pontos, erro <= 25 ? 1 : 0),
+          texto: erro === 0 ? `Exatamente ${fmtAno(r.e.ano)}!` : `Foi em ${fmtAno(r.e.ano)}; disseste ${fmtAno(v)} (${plural(erro, "ano", "anos")} de diferença).` });
+        if (erro > 25 && pontos) jogo.pontos += pontos;
+      };
+    },
+    falha: r => `<li><p class="q">${esc(r.e.nome)}</p><p class="a">${fmtAno(r.e.ano)}</p></li>`,
+  });
+}
+// A linha do tempo não é linear: os séculos recentes têm mais espaço.
+const posAno = a => { const t = (Math.max(ANO_MIN, Math.min(ANO_MAX, a)) - ANO_MIN) / (ANO_MAX - ANO_MIN); return Math.pow(t, 2.2) * 100; };
+const anoDePos = p => ANO_MIN + Math.pow(p / 100, 1 / 2.2) * (ANO_MAX - ANO_MIN);

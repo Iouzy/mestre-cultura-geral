@@ -108,3 +108,20 @@ const LISTAS = [
   { id: "mundiais", nome: "Seleções campeãs do mundo de futebol", cat: "desporto", icone: "trophy",
     itens: [["Brasil"], ["Alemanha"], ["Itália"], ["Argentina"], ["França"], ["Uruguai"], ["Inglaterra"], ["Espanha"]] },
 ];
+
+// Acontecimentos com data para a Linha do tempo, Ordenar e Mais ou menos (junta-se a tabela "anos").
+// Anos negativos = antes de Cristo.
+const ACONTECIMENTOS_EXTRA = [
+  [-776, "Primeiros Jogos Olímpicos da Antiguidade"], [-44, "Assassinato de Júlio César"], [476, "Queda do Império Romano do Ocidente"],
+  [1143, "Tratado de Zamora: Portugal é reconhecido como reino"], [1385, "Batalha de Aljubarrota"], [1415, "Conquista de Ceuta"],
+  [1453, "Queda de Constantinopla"], [1492, "Cristóvão Colombo chega à América"], [1519, "Fernão de Magalhães parte para a volta ao mundo"],
+  [1543, "Copérnico publica a teoria heliocêntrica"], [1580, "Início da União Ibérica"], [1640, "Restauração da Independência de Portugal"],
+  [1687, "Newton publica os Principia"], [1755, "Terramoto de Lisboa"], [1776, "Declaração de Independência dos EUA"],
+  [1789, "Tomada da Bastilha"], [1807, "A corte portuguesa parte para o Brasil"], [1859, "Darwin publica A Origem das Espécies"],
+  [1903, "Primeiro voo dos irmãos Wright"], [1910, "Implantação da República em Portugal"], [1914, "Início da Primeira Guerra Mundial"],
+  [1918, "Fim da Primeira Guerra Mundial"], [1928, "Fleming descobre a penicilina"], [1939, "Início da Segunda Guerra Mundial"],
+  [1945, "Fim da Segunda Guerra Mundial"], [1953, "Descoberta da estrutura do ADN"], [1961, "Gagarin é o primeiro homem no espaço"],
+  [1969, "Chegada do Homem à Lua"], [1974, "Revolução dos Cravos"], [1986, "Portugal entra na CEE"], [1989, "Queda do Muro de Berlim"],
+  [1991, "A World Wide Web fica disponível ao público"], [1998, "Expo 98 em Lisboa"], [1999, "Macau passa para a China"],
+  [2007, "Lançamento do primeiro iPhone"], [2016, "Portugal é campeão europeu de futebol"],
+];
