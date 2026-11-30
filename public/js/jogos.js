@@ -230,7 +230,7 @@ function jogosEmDestaque() {
 // =====================================================================
 function iniciarSobrevivencia() {
   novaSessao({ nome: "Sobrevivência", perguntas: baralhar(BANCO), vidas: 3, recomecar: iniciarSobrevivencia,
-    fim: s => {
+    aoTerminar: s => {
       const antes = recordeDeJogo("sobrevivencia");
       const novo = guardarRecorde("sobrevivencia", s.certas);
       return novo ? `<p class="recorde-novo">${icone("trophy")}Recorde novo${antes ? `: o anterior era ${plural(antes, "certa", "certas")}` : ""}.</p>`
@@ -256,7 +256,7 @@ function iniciarEscada() {
   // Um degrau de cada fatia, da mais fácil à mais difícil.
   const perguntas = Array.from({ length: DEGRAUS }, (_, i) => amostra[Math.floor((i + 0.5) / DEGRAUS * amostra.length)].p);
   novaSessao({ nome: "Escada", perguntas, escada: true, ajuda5050: true, recomecar: iniciarEscada,
-    fim: s => {
+    aoTerminar: s => {
       const subiu = s.degrauFinal;
       const antes = recordeDeJogo("escada");
       const novo = guardarRecorde("escada", subiu);

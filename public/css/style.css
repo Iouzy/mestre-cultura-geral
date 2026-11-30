@@ -754,7 +754,7 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 .vida.perdida .ico { color: var(--linha-forte); fill: none; }
 .recorde-novo { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ouro); font-weight: 500; }
 .opcao.tirada { opacity: .25; }
-#ajuda5050 { gap: 10px; }
+#ajuda5050 { gap: 10px; white-space: normal; text-align: left; flex-wrap: wrap; justify-content: flex-start; max-width: 100%; }
 #ajuda5050 .sub { font-weight: 400; }
 
 /* Verdadeiro ou falso */

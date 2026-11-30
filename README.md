@@ -30,12 +30,26 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
   - Segundo nível (concelhos, departamentos, províncias…): Portugal (308 concelhos), França, Itália, Espanha, Reino Unido, Rússia, Irlanda, Filipinas, Tailândia e mais alguns.
   - Dados: [Natural Earth](https://www.naturalearthdata.com/) (domínio público), CAOP da DGT para os concelhos do continente, geoBoundaries (CC BY 4.0) para a Madeira e os Açores. Gerados por `ferramentas/gerar-mapa.mjs` e `ferramentas/gerar-paises.mjs`; cada país só é descarregado quando se abre.
 
+## Jogos (`#/jogos`)
+Separador **Jogos** no menu, com filtros por grupo; cada área mostra os seus jogos e o início mostra três em destaque (mudam todos os dias) e o **Desafio do dia**.
+- **Contra o relógio:** Relâmpago, Sobrevivência (3 vidas), Verdadeiro ou falso (60 s, desliza o cartão), Escada (15 degraus, patamares seguros e 50/50), Mistura.
+- **Mapas e bandeiras:** Mapa do mundo, Onde fica?, Silhuetas, Bandeira a aparecer, Bandeira certa, Bandeiras, Capitais no mapa, Pin no mapa, Vizinhos, De A a B, Distâncias.
+- **Ciências e corpo:** Tabela periódica (escrever os 118, onde está?, símbolos), Corpo humano (órgãos e ossos), Sistema solar (órbitas, luas, toca no planeta).
+- **Pensar:** Mais ou menos, Ordenar, Liga os pares, Pistas, Linha do tempo, Quadros ao pormenor, Escreve todos (14 listas).
+- **Com amigos:** Desafio do dia, Duelo em direto (até 8 pessoas, cada uma no seu telemóvel), Modo festa (um telemóvel passa de mão em mão), Desafiar um amigo.
+
+XP dos jogos: cada certa dá 2 a 4 XP. Nos jogos de listas fixas (mapa, Escreve todos, tabela periódica) cada nome só dá XP uma vez por semana. O Modo festa não dá XP.
+
+Dados: `js/jogos-dados.js` (tabela periódica, listas, acontecimentos, corpo humano, sistema solar, quadros) e `js/jogos-geo.js` (população, área, capital e vizinhos de cada país, gerado por `ferramentas/gerar-jogos-geo.mjs` a partir de Natural Earth). Imagens dos quadros: domínio público, Wikimedia Commons (`img/quadros/CREDITOS.md`).
+
 ## Estrutura
 ```
 public/                 site estático (HTML, CSS, JS)
   js/data.js, data2.js  todas as perguntas
   js/factos.js          frases de facto e contexto extra para cada tema
   js/app.js             lógica, router, sincronização e ranking
+  js/jogos.js           página de jogos e todos os jogos novos
+  js/jogos-dados.js, jogos-geo.js   dados dos jogos
   js/icones.js          ícones SVG (Lucide, licença ISC)
   js/mapa.js, mapa-nomes.js   jogo do mapa do mundo e nomes aceites de cada país
   js/mapa-geo.js        fronteiras do mundo já projetadas (gerado; só carrega ao abrir o mapa)
@@ -79,6 +93,10 @@ npx wrangler pages dev public --d1 DB=local
 | POST | `/api/desafio` | cria um desafio → `{id}` |
 | GET | `/api/desafio/:id` | perguntas e placar |
 | POST | `/api/desafio/:id/resultado` | `{nome?, certas, total, tempo_ms}` |
+| POST | `/api/diario` | `{dia, perguntas}` → `{id}` do desafio do dia (o primeiro cria-o) |
+| POST | `/api/duelo` | cria uma sala de duelo → `{id, chave}` |
+| POST | `/api/duelo/:id/entrar` · `/comecar` · `/responder` | entrar, começar (quem criou) e responder |
+| GET | `/api/duelo/:id` | estado, relógio do servidor, jogadores e respostas fechadas |
 | POST | `/api/transferencia` | `{dados}` → `{id}` (mudança de domínio) |
 | GET | `/api/transferencia/:id` | `{dados}` — uso único, expira em 15 min |
 

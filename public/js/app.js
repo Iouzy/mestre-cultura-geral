@@ -810,7 +810,7 @@ function mostrarResultado() {
   verificarConquistas({ silencioso: true, destino: s });
   guardar();
   if (s.escada && s.degrauFinal == null) s.degrauFinal = patamarSeguro(s.i);
-  const extra = s.fim ? s.fim(s) : "";
+  const extra = s.aoTerminar ? s.aoTerminar(s) : "";
   if (extra) guardar();
   const msg = !n ? "Não respondeste a nenhuma pergunta." : pct >= 90 ? "Excelente." : pct >= 70 ? "Muito bem." : pct >= 50 ? "Bom caminho." : "Os erros também ensinam.";
   const erros = s.erros;
