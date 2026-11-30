@@ -28,7 +28,7 @@ const SCHEMA = [
     pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, estado TEXT NOT NULL DEFAULT '{}',
     xp INTEGER NOT NULL DEFAULT 0, dominadas INTEGER NOT NULL DEFAULT 0, respostas INTEGER NOT NULL DEFAULT 0,
     streak INTEGER NOT NULL DEFAULT 0, ultimo_dia TEXT,
-    xp_semana INTEGER NOT NULL DEFAULT 0, semana TEXT, recup_hash TEXT, recup_salt TEXT,
+    xp_semana INTEGER NOT NULL DEFAULT 0, semana TEXT, recup_hash TEXT, recup_salt TEXT, mapa_nomes INTEGER NOT NULL DEFAULT 0,
     criado_em INTEGER NOT NULL, atualizado INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expira INTEGER NOT NULL)`,
@@ -53,6 +53,7 @@ const MIGRACOES = [
   `ALTER TABLE users ADD COLUMN recup_hash TEXT`,
   `ALTER TABLE users ADD COLUMN recup_salt TEXT`,
   `ALTER TABLE users ADD COLUMN email TEXT`,
+  `ALTER TABLE users ADD COLUMN mapa_nomes INTEGER NOT NULL DEFAULT 0`,
 ];
 
 let schemaPronto = false;
@@ -147,10 +148,12 @@ function resumo(estado) {
     if ((r.caixa | 0) >= 3) dominadas++;
     respostas += (r.certas | 0) + (r.erradas | 0);
   }
-  const xp = Math.max(0, Math.min(estado?.xp | 0, respostas * XP_MAX_POR_RESPOSTA));
+  // Nomes certos no mapa do mundo também dão XP; contam como respostas para o limite.
+  const mapaNomes = Math.max(0, Math.min(estado?.mapaNomes | 0, 1_000_000));
+  const xp = Math.max(0, Math.min(estado?.xp | 0, (respostas + mapaNomes) * XP_MAX_POR_RESPOSTA));
   const streak = Math.max(0, Math.min(estado?.streak | 0, 10000));
   const ultimoDia = typeof estado?.ultimoDia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(estado.ultimoDia) ? estado.ultimoDia : null;
-  return { xp, dominadas, respostas, streak, ultimoDia };
+  return { xp, dominadas, respostas, mapaNomes, streak, ultimoDia };
 }
 
 // Email opcional: guardado em minúsculas; "" ou ausente → null.
@@ -206,9 +209,9 @@ export async function onRequest({ request, env, params }) {
       const hash = await hashPassword(password, salt);
       const agora = Date.now();
       const res = await db.prepare(
-        `INSERT INTO users (nome, email, pass_hash, pass_salt, estado, xp, dominadas, respostas, streak, ultimo_dia, xp_semana, semana, criado_em, atualizado)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(nome, email, hash, salt, texto, r.xp, r.dominadas, r.respostas, r.streak, r.ultimoDia, r.xp, semanaAtual(), agora, agora).run();
+        `INSERT INTO users (nome, email, pass_hash, pass_salt, estado, xp, dominadas, respostas, mapa_nomes, streak, ultimo_dia, xp_semana, semana, criado_em, atualizado)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(nome, email, hash, salt, texto, r.xp, r.dominadas, r.respostas, r.mapaNomes, r.streak, r.ultimoDia, r.xp, semanaAtual(), agora, agora).run();
       const token = await criarSessao(db, res.meta.last_row_id);
       const codigo = await guardarCodigo(db, res.meta.last_row_id);
       return json({ token, nome, codigo });
@@ -289,15 +292,15 @@ export async function onRequest({ request, env, params }) {
         const r = resumo(estado);
 
         // XP ganho desde a última gravação conta para a semana atual.
-        const novasRespostas = Math.max(0, r.respostas - u.respostas);
+        const novasRespostas = Math.max(0, (r.respostas + r.mapaNomes) - (u.respostas + (u.mapa_nomes | 0)));
         const ganho = Math.min(Math.max(0, r.xp - u.xp), novasRespostas * XP_MAX_POR_RESPOSTA);
         const sem = semanaAtual();
         const xpSemana = (u.semana === sem ? u.xp_semana : 0) + ganho;
 
         await db.prepare(
-          `UPDATE users SET estado = ?, xp = ?, dominadas = ?, respostas = ?, streak = ?, ultimo_dia = ?,
+          `UPDATE users SET estado = ?, xp = ?, dominadas = ?, respostas = ?, mapa_nomes = ?, streak = ?, ultimo_dia = ?,
                             xp_semana = ?, semana = ?, atualizado = ? WHERE id = ?`
-        ).bind(texto, r.xp, r.dominadas, r.respostas, r.streak, r.ultimoDia, xpSemana, sem, Date.now(), u.id).run();
+        ).bind(texto, r.xp, r.dominadas, r.respostas, r.mapaNomes, r.streak, r.ultimoDia, xpSemana, sem, Date.now(), u.id).run();
         return json({ ok: true, ...r, xp_semana: xpSemana });
       }
     }
@@ -314,7 +317,7 @@ export async function onRequest({ request, env, params }) {
         `SELECT nome, xp, dominadas, respostas,
                 CASE WHEN ultimo_dia >= ? THEN streak ELSE 0 END AS streak_ativo,
                 CASE WHEN semana = ? THEN xp_semana ELSE 0 END AS xp_semana_atual
-         FROM users WHERE respostas > 0 ${semanal ? "AND semana = ? AND xp_semana > 0" : ""}
+         FROM users WHERE (respostas > 0 OR mapa_nomes > 0) ${semanal ? "AND semana = ? AND xp_semana > 0" : ""}
          ORDER BY ${col} DESC, xp DESC, atualizado ASC LIMIT 100`
       ).bind(...(semanal ? [ontem, sem, sem] : [ontem, sem])).all();
       return json({

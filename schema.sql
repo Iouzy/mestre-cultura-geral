@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   xp         INTEGER NOT NULL DEFAULT 0,
   dominadas  INTEGER NOT NULL DEFAULT 0,
   respostas  INTEGER NOT NULL DEFAULT 0,
+  mapa_nomes INTEGER NOT NULL DEFAULT 0,   -- nomes certos no mapa do mundo (contam para o limite de XP)
   streak     INTEGER NOT NULL DEFAULT 0,
   ultimo_dia TEXT,
   xp_semana  INTEGER NOT NULL DEFAULT 0,   -- XP ganho na semana indicada em `semana`

@@ -27,7 +27,11 @@ const main = document.getElementById("conteudo");
 function carregar() {
   try {
     const s = JSON.parse(localStorage.getItem(CHAVE));
-    if (s && s.prog) return s;
+    if (s && s.prog) {
+      // Progresso de antes de se contarem os nomes do mapa: parte dos recordes de cada jogo.
+      if (s.mapaNomes == null && s.mapa) s.mapaNomes = Object.values(s.mapa).reduce((t, r) => t + (r?.melhor | 0), 0);
+      return s;
+    }
   } catch (_) {}
   return { prog: {}, xp: 0, streak: 0, ultimoDia: null };
 }
@@ -164,7 +168,8 @@ function juntar(a, b) {
            dias: juntarDias(a.dias, b.dias),
            marcos: juntarMarcos(a.marcos, b.marcos),
            conquistas: juntarConquistas(a.conquistas, b.conquistas),
-           mapa: juntarMapa(a.mapa, b.mapa) };
+           mapa: juntarMapa(a.mapa, b.mapa),
+           mapaNomes: Math.max(a.mapaNomes || 0, b.mapaNomes || 0) };
 }
 function juntarDias(a = {}, b = {}) {
   const r = { ...a };
@@ -297,9 +302,11 @@ function contarDia() {
   estado.melhor = Math.max(estado.melhor || 0, estado.streak);
 }
 
-// XP ganho fora das perguntas (ex.: no mapa do mundo).
-function ganharXP(n) {
+// XP ganho fora das perguntas (ex.: no mapa do mundo). `nomes` conta os nomes certos no mapa,
+// que o servidor usa (como as respostas) para aceitar o XP.
+function ganharXP(n, nomes = 0) {
   estado.xp += n;
+  if (nomes) estado.mapaNomes = (estado.mapaNomes || 0) + nomes;
   contarDia();
   anotarDia({ xp: n });
 }
