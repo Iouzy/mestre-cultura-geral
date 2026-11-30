@@ -95,16 +95,28 @@ main:focus-visible, h1:focus-visible, h2:focus-visible { outline: none; }
   font-family: var(--serif); font-size: var(--t-md); font-weight: 600; letter-spacing: -.01em;
   text-decoration: none; margin-right: auto; min-height: 44px; display: inline-flex; align-items: center;
 }
-.estatisticas { display: flex; gap: 16px; color: var(--grafite); font-size: var(--t-sm); }
-.estat { min-width: 3.2em; display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Estatísticas numa só pastilha discreta, separadas por traços finos */
+.estatisticas {
+  display: flex; align-items: center; height: 36px; padding: 0 4px;
+  border: 1px solid var(--linha); border-radius: 99px; color: var(--grafite); font-size: var(--t-sm);
+}
+.estat { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.estat + .estat { border-left: 1px solid var(--linha); }
+.estat .ico { width: 15px; height: 15px; }
 .estat b { color: var(--giz); font-weight: 600; }
-.nav { display: flex; gap: 4px; }
+#estat-streak .ico { color: var(--ouro); }
+.nav { display: flex; gap: 2px; }
 .nav-link {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px;
   border-radius: var(--r-m); text-decoration: none; color: var(--grafite); font-size: var(--t-sm); font-weight: 500;
   transition: color .15s ease, background-color .15s ease;
 }
 .nav-link[aria-current="page"] { color: var(--giz); background: #141414; }
+/* Sem largura para tudo: a navegação fica só com ícones (o nome continua lá para leitores de ecrã). */
+@media (max-width: 1180px) {
+  .nav-link .rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .nav-link { padding: 0; width: 44px; justify-content: center; }
+}
 @media (hover: hover) { .nav-link:hover { color: var(--giz); } }
 
 /* ---------- Estrutura ---------- */
@@ -525,11 +537,17 @@ fieldset.campo { border: 0; padding: 0; margin: 0; min-width: 0; }
 
 /* ---------- Telemóvel ---------- */
 @media (max-width: 640px) {
-  .topo { gap: 4px 12px; }
+  /* Linha 1: marca e pastilha. Linha 2: os cinco ícones espalhados a toda a largura. */
+  .topo { gap: 2px 12px; padding-bottom: 4px; }
   .marca { font-size: var(--t-base); }
-  .estatisticas { order: 3; width: 100%; gap: 16px; padding-bottom: 4px; }
-  .nav-link .rotulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .nav-link { padding: 0 11px; }
+  .estatisticas { height: 32px; font-size: var(--t-xs); }
+  .estat { padding: 0 8px; gap: 5px; }
+  .estat .xp-sufixo { display: none; }
+  .nav { order: 3; width: 100%; justify-content: space-between; border-top: 1px solid var(--linha); padding-top: 4px; }
+}
+/* Ecrãs muito estreitos: o nome parte em duas linhas para a pastilha caber ao lado. */
+@media (max-width: 420px) {
+  .marca { max-width: 7.5em; line-height: 1.1; }
   main { padding-top: 28px; }
   .opcao { min-height: 52px; }
 }

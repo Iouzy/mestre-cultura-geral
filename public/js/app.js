@@ -235,9 +235,9 @@ function atualizarTopo() {
   s.title = "Dias seguidos";
   s.innerHTML = `${icone("flame")}<b>${fmt(streak)}</b><span class="so-leitor">${streak === 1 ? "dia seguido" : "dias seguidos"}</span>`;
   x.title = "Pontos de experiência";
-  x.innerHTML = `${icone("star")}<b>${fmt(estado.xp)}</b> XP`;
+  x.innerHTML = `${icone("star")}<b>${fmt(estado.xp)}</b><span class="xp-sufixo"> XP</span><span class="so-leitor"> pontos de experiência</span>`;
   n.title = titulo(nivel);
-  n.innerHTML = `${icone("cap")}<span>Nível <b>${fmt(nivel)}</b></span>`;
+  n.innerHTML = `${icone("cap")}<span><span class="so-leitor">Nível </span><b>${fmt(nivel)}</b></span>`;
 }
 
 function marcarNav(r) {
