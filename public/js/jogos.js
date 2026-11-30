@@ -118,6 +118,7 @@ function sairJogo() {
   if (!jogo) return;
   const j = jogo;
   jogo = null;
+  fecharUso();
   clearInterval(j.timer);
   clearTimeout(j.espera);
   if (j.aoSair) j.aoSair();
@@ -125,6 +126,7 @@ function sairJogo() {
 function novoJogo(dados) {
   sairJogo();
   jogo = { inicio: Date.now(), xp0: estado.xp, certas: 0, feitas: 0, conquistasNovas: [], ...dados };
+  abrirUso(jogo.modo || jogo.cfg?.id, { j: jogo });
   return jogo;
 }
 document.addEventListener("keydown", e => {
@@ -229,7 +231,7 @@ function jogosEmDestaque() {
 //  Sobrevivência: perguntas de todas as áreas até errar três vezes.
 // =====================================================================
 function iniciarSobrevivencia() {
-  novaSessao({ nome: "Sobrevivência", perguntas: baralhar(BANCO), vidas: 3, recomecar: iniciarSobrevivencia,
+  novaSessao({ modo: "sobrevivencia", nome: "Sobrevivência", perguntas: baralhar(BANCO), vidas: 3, recomecar: iniciarSobrevivencia,
     aoTerminar: s => {
       const antes = recordeDeJogo("sobrevivencia");
       const novo = guardarRecorde("sobrevivencia", s.certas);
@@ -255,13 +257,13 @@ function iniciarEscada() {
   amostra.sort((a, b) => a.d - b.d);
   // Um degrau de cada fatia, da mais fácil à mais difícil.
   const perguntas = Array.from({ length: DEGRAUS }, (_, i) => amostra[Math.floor((i + 0.5) / DEGRAUS * amostra.length)].p);
-  novaSessao({ nome: "Escada", perguntas, escada: true, ajuda5050: true, recomecar: iniciarEscada,
+  novaSessao({ modo: "escada", nome: "Escada", perguntas, escada: true, ajuda5050: true, recomecar: iniciarEscada,
     aoTerminar: s => {
       const subiu = s.degrauFinal;
       const antes = recordeDeJogo("escada");
       const novo = guardarRecorde("escada", subiu);
       const bonus = subiu * 3;
-      if (bonus) ganharXP(bonus, 0);
+      if (bonus) { ganharXP(bonus, 0); linhaUso("escada").xp += bonus; }
       return `<p class="sub" style="margin-top:8px">${s.caiu ? `Caíste no degrau ${s.caiu}. ` : ""}${subiu === DEGRAUS ? "Chegaste ao topo!" : `Ficas no degrau ${subiu}.`} Bónus: ${fmt(bonus)} XP.</p>
         ${novo ? `<p class="recorde-novo">${icone("trophy")}Recorde novo${antes ? `: o anterior era o degrau ${antes}` : ""}.</p>` : antes ? `<p class="sub" style="margin-top:4px">O teu recorde: degrau ${antes}.</p>` : ""}`;
     } });
@@ -287,7 +289,7 @@ function afirmacaoAleatoria() {
   return null;
 }
 function iniciarVerdadeiro() {
-  const j = novoJogo({ nome: "Verdadeiro ou falso", segundos: 60, erros: [], seguidas: 0, melhorSeguidas: 0 });
+  const j = novoJogo({ modo: "verdadeiro", nome: "Verdadeiro ou falso", segundos: 60, erros: [], seguidas: 0, melhorSeguidas: 0 });
   j.fim = Date.now() + j.segundos * 1000;
   j.terminar = () => terminarVerdadeiro();
   j.tecla = e => {
@@ -339,7 +341,7 @@ function responderVF(disse) {
   const { p, proposta, verdade } = j.atual;
   const certo = disse === verdade;
   j.feitas++;
-  if (certo) { j.certas++; j.seguidas++; ganharXpJogo(2); }
+  if (certo) { j.certas++; j.seguidas++; ganharXpJogo(5); }
   else { j.seguidas = 0; j.erros.push({ ...p, propostaVF: proposta }); }
   j.melhorSeguidas = Math.max(j.melhorSeguidas, j.seguidas);
   const c = document.getElementById("vf-cartao");
@@ -455,7 +457,7 @@ function respostaRonda(certo, { pontos = certo ? 1 : 0, texto = "" } = {}) {
   clearInterval(j.timerRonda);
   const r = j.lista[j.i];
   j.feitas++;
-  if (certo) { j.certas++; j.pontos += pontos; j.seguidas++; ganharXpJogo(j.cfg.xp ?? 3); }
+  if (certo) { j.certas++; j.pontos += pontos; j.seguidas++; ganharXpJogo(j.cfg.xp ?? 10); }
   else { j.falhas.push(r); j.seguidas = 0; }
   j.melhorSeguidas = Math.max(j.melhorSeguidas, j.seguidas);
   const ultima = j.i + 1 >= j.lista.length;
@@ -615,7 +617,7 @@ function iniciarBandeiraErrada() {
 const PECAS_X = 6, PECAS_Y = 4, PECAS = PECAS_X * PECAS_Y;
 function iniciarBandeiraAparecer() {
   iniciarRondas({
-    id: "bandeira-aparecer", nome: "Bandeira a aparecer", icone: "eye", pontos: true, xp: 4,
+    id: "bandeira-aparecer", nome: "Bandeira a aparecer", icone: "eye", pontos: true, xp: 12,
     gerar: () => baralhar(Object.keys(PAISES_MAPA).filter(c => temBandeira.has(c))).slice(0, RONDAS).map(c => ({ c })),
     html: r => `<h1 class="pergunta">De que país é esta bandeira?</h1>
       <div class="bandeira-tapada">
@@ -769,7 +771,7 @@ function iniciarEscreve(l) {
   const itens = itensDaLista(l);
   const indice = new Map();
   itens.forEach(it => it.normas.forEach(n => { if (n && !indice.has(n)) indice.set(n, it); }));
-  const j = novoJogo({ nome: l.nome, lista: l, itens, indice, achados: new Set(), desde: Date.now(), xpGanho: 0, repetidos: 0 });
+  const j = novoJogo({ modo: l.tabela ? "tabela" : "escreve", nome: l.nome, lista: l, itens, indice, achados: new Set(), desde: Date.now(), xpGanho: 0, repetidos: 0 });
   j.terminar = () => terminarEscreve(false);
   const norm = l.reis ? normRei : normLista;
   render(`
@@ -851,6 +853,7 @@ function terminarEscreve(completo) {
   j.acabou = true;
   const l = j.lista, total = j.itens.length, n = j.achados.size;
   const tempo = Date.now() - j.desde;
+  j.feitas = j.certas = n; // para as estatísticas de uso
   let bonus = 0;
   if (completo) {
     const chave = `lista-bonus:${l.id}`;
@@ -1000,7 +1003,7 @@ function ecraMaisMenos() {
 function iniciarMaisMenos(tema) {
   const t = TEMAS_MAIS_MENOS[tema];
   const fila = baralhar(t.itens());
-  const j = novoJogo({ nome: `Mais ou menos: ${t.nome}`, tema, t, fila, k: 1, a: fila[0], b: null });
+  const j = novoJogo({ modo: "mais-menos", nome: `Mais ou menos: ${t.nome}`, tema, t, fila, k: 1, a: fila[0], b: null });
   j.terminar = () => terminarMaisMenos();
   j.tecla = e => {
     if (j.bloqueado) return;
@@ -1050,7 +1053,7 @@ function responderMaisMenos(mais) {
   document.querySelectorAll(".vf-botoes .btn").forEach(b => b.disabled = true);
   if (certo) {
     j.certas++;
-    ganharXpJogo(3);
+    ganharXpJogo(8);
     anunciar(`Certo. ${j.b.texto}.`);
     j.espera = setTimeout(() => { if (jogo !== j) return; j.a = j.b; proximoMaisMenos(); }, 1100);
   } else {
@@ -1093,7 +1096,7 @@ const TEMAS_ORDENAR = [
 ];
 function iniciarOrdenar() {
   iniciarRondas({
-    id: "ordenar", nome: "Ordenar", icone: "list-ordered", pontos: true, xp: 2,
+    id: "ordenar", nome: "Ordenar", icone: "list-ordered", pontos: true, xp: 10,
     gerar: () => Array.from({ length: 6 }, (_, k) => {
       const tema = TEMAS_ORDENAR[(k + Math.floor(Math.random() * TEMAS_ORDENAR.length)) % TEMAS_ORDENAR.length];
       const itens = tema.gerar();
@@ -1137,7 +1140,7 @@ function iniciarOrdenar() {
         main.querySelectorAll("#ordem-opcoes button, #ordem-ver").forEach(b => b.disabled = true);
         respostaRonda(certos === r.itens.length, { pontos: certos * 2, texto: certos === r.itens.length ? "Tudo no sítio." :
           `${plural(certos, "no sítio certo", "no sítio certo")}. A ordem certa: ${r.certa.map(x => esc(x.nome)).join(" → ")}.` });
-        if (certos && certos < r.itens.length) { jogo.pontos += certos * 2; ganharXpJogo(certos, 1); }
+        if (certos && certos < r.itens.length) { jogo.pontos += certos * 2; ganharXpJogo(certos * 2, 1); }
       };
     },
     falha: r => `<li><p class="q">${esc(r.tema.nome)}, ${esc(r.tema.criterio)}</p><p class="a">${r.certa.map(x => esc(x.nome)).join(" → ")}</p></li>`,
@@ -1150,7 +1153,7 @@ function iniciarOrdenar() {
 const FONTES_PARES_FORA = new Set(["bandeiras", "jogadores-equipa", "anos", "olimpicos", "mundiais"]);
 function iniciarPares() {
   iniciarRondas({
-    id: "pares", nome: "Liga os pares", icone: "link", pontos: true, xp: 2,
+    id: "pares", nome: "Liga os pares", icone: "link", pontos: true, xp: 8,
     gerar: () => baralhar(TABELAS.filter(t => !FONTES_PARES_FORA.has(t.id) && new Set(t.itens.map(i => i[1])).size >= 5)).slice(0, 5).map(t => {
       const usados = new Set(), pares = [];
       for (const [a, b] of baralhar(t.itens)) { if (usados.has(b) || usados.has(a)) continue; usados.add(a); usados.add(b); pares.push([a, b]); if (pares.length === 5) break; }
@@ -1217,7 +1220,7 @@ function pistasDoPais(c) {
 function iniciarPistas() {
   const candidatos = Object.keys(PAISES_MAPA).filter(c => JOGOS_GEO[c] && valorTabela("capitais", Object.keys(CODIGO_PAIS).find(n => CODIGO_PAIS[n] === c)));
   iniciarRondas({
-    id: "pistas", nome: "Pistas", icone: "search", pontos: true, xp: 4,
+    id: "pistas", nome: "Pistas", icone: "search", pontos: true, xp: 12,
     gerar: () => baralhar(candidatos).slice(0, 5).map(c => ({ c, pistas: pistasDoPais(c), vistas: 1 })),
     html: r => `<h1 class="pergunta">Que país é?</h1>
       <ol class="pistas" id="pistas"></ol>
@@ -1267,7 +1270,7 @@ function iniciarPistas() {
 const ANO_MIN = -800, ANO_MAX = 2030;
 function iniciarLinhaTempo() {
   iniciarRondas({
-    id: "linha-tempo", nome: "Linha do tempo", icone: "history", pontos: true, xp: 3,
+    id: "linha-tempo", nome: "Linha do tempo", icone: "history", pontos: true, xp: 10,
     gerar: () => baralhar(acontecimentos()).slice(0, 8).map(e => ({ e })),
     html: r => {
       const colocados = jogo.lista.slice(0, jogo.i).map(x => x.e);
@@ -1382,7 +1385,7 @@ const marcaPonto = (x, y, classe, r) => `<circle class="marca ${classe}" cx="${x
 // =====================================================================
 function iniciarDistancias() {
   comMapa(() => iniciarRondas({
-    id: "distancias", nome: "Distâncias", icone: "ruler", pontos: true, xp: 3,
+    id: "distancias", nome: "Distâncias", icone: "ruler", pontos: true, xp: 10,
     gerar: () => {
       const caps = Object.keys(capitais()), r = [];
       while (r.length < 6) {
@@ -1422,7 +1425,7 @@ function iniciarDistancias() {
         main.querySelectorAll("#km, #km-slider, #km-ok").forEach(x => x.disabled = true);
         const certo = razao <= 0.15;
         respostaRonda(certo, { pontos: Math.max(1, pontos), texto: `São ${fmt(r.d)} km; disseste ${fmt(v)} km (${Math.round(Math.abs(v - r.d) / r.d * 100)}% de diferença).` });
-        if (!certo && pontos) { jogo.pontos += pontos; ganharXpJogo(1, 1); }
+        if (!certo && pontos) { jogo.pontos += pontos; ganharXpJogo(3, 1); }
       };
     },
     falha: r => `<li><p class="q">${esc(capitais()[r.a].nome)} – ${esc(capitais()[r.b].nome)}</p><p class="a">${fmt(r.d)} km</p></li>`,
@@ -1441,7 +1444,7 @@ function iniciarPin(regiao) {
     const nomeRegiao = REGIOES_MAPA.find(x => x[0] === regiao)[1];
     const escala = regiao === "mundo" ? 1500 : 500;
     iniciarRondas({
-      id: "pin", recorde: `pin:${regiao}`, nome: `Pin no mapa: ${nomeRegiao}`, icone: "map-pin", pontos: true, xp: 3, recomecar: () => iniciarPin(regiao),
+      id: "pin", recorde: `pin:${regiao}`, nome: `Pin no mapa: ${nomeRegiao}`, icone: "map-pin", pontos: true, xp: 10, recomecar: () => iniciarPin(regiao),
       gerar: () => baralhar(Object.keys(capitais()).filter(c => regiao === "mundo" || PAISES_MAPA[c][1] === regiao)).slice(0, 8).map(c => ({ c })),
       html: r => `<h1 class="pergunta">Onde fica ${esc(capitais()[r.c].nome)}?</h1>
         <p class="sub pequeno" id="dica-ronda">É a capital ${esc(dePais(r.c))}. Toca no mapa onde achas que fica.</p>
@@ -1461,7 +1464,7 @@ function iniciarPin(regiao) {
           const pontos = Math.round(10 * Math.exp(-d / escala));
           const certo = d <= escala / 3;
           respostaRonda(certo, { pontos: Math.max(1, pontos), texto: `Ficaste a ${fmt(d)} km de ${esc(capitais()[r.c].nome)} (o ponto dourado).` });
-          if (!certo && pontos) { jogo.pontos += pontos; ganharXpJogo(1, 1); }
+          if (!certo && pontos) { jogo.pontos += pontos; ganharXpJogo(3, 1); }
         });
       },
       falha: r => `<li><p class="q">${esc(capitais()[r.c].nome)}</p><p class="a">${esc(nomePais(r.c))}</p></li>`,
@@ -1516,7 +1519,7 @@ function iniciarCapitaisMapa(regiao) {
 // =====================================================================
 function iniciarVizinhos() {
   comMapa(() => iniciarRondas({
-    id: "vizinhos", nome: "Vizinhos", icone: "users", pontos: true, xp: 2,
+    id: "vizinhos", nome: "Vizinhos", icone: "users", pontos: true, xp: 8,
     gerar: () => baralhar(Object.keys(PAISES_MAPA).filter(c => { const n = vizinhosDe(c).length; return n >= 2 && n <= 9; })).slice(0, 5).map(c => ({ c, viz: vizinhosDe(c) })),
     html: r => `<h1 class="pergunta">Que países fazem fronteira com ${esc(nomeComArtigo(r.c))}?</h1>
       <p class="sub">São ${fmt(r.viz.length)}. Escreve-os todos.</p>
@@ -1544,7 +1547,7 @@ function iniciarVizinhos() {
         const c = INDICE_PAISES.get(normPais(entrada.value));
         if (!c || !r.viz.includes(c) || achados.has(c)) return;
         achados.add(c);
-        ganharXpJogo(1, 1);
+        ganharXpJogo(3, 1);
         svg.querySelectorAll(`[data-c="${c}"]`).forEach(x => x.classList.add("certo"));
         entrada.value = "";
         document.getElementById("dica-ronda").innerHTML = `<span id="viz-conta">${fmt(achados.size)} de ${fmt(r.viz.length)}</span>: ${esc(listaPt([...achados].map(nomePais)))}`;
@@ -1581,7 +1584,7 @@ function caminhoMaisCurto(a, b) {
 }
 function iniciarDeAaB() {
   comMapa(() => iniciarRondas({
-    id: "de-a-a-b", nome: "De A a B", icone: "route", pontos: true, xp: 3,
+    id: "de-a-a-b", nome: "De A a B", icone: "route", pontos: true, xp: 10,
     gerar: () => {
       const r = [], todos = Object.keys(PAISES_MAPA).filter(c => vizinhosDe(c).length);
       for (let t = 0; r.length < 4 && t < 500; t++) {
@@ -1836,7 +1839,7 @@ function ligarArrastar(raiz, { verificar, aoCerto, aoErrado }) {
 
 function iniciarOrdemPlanetas() {
   const ss = svgSistemaSolar({ planetasVisiveis: false, classe: "a-colocar" });
-  const j = novoJogo({ nome: "Sistema solar: planetas", erros: 0, colocados: 0 });
+  const j = novoJogo({ modo: "sistema-solar", nome: "Sistema solar: planetas", erros: 0, colocados: 0 });
   j.terminar = () => terminarOrdemPlanetas(false);
   render(`
     ${topoJogo({ progresso: 0, contador: `<span id="ss-conta">0 de 8</span>`, contexto: "Sistema solar", icone: "orbit" })}
@@ -1858,7 +1861,7 @@ function iniciarOrdemPlanetas() {
       alvo.removeAttribute("data-alvo");
       main.querySelector(`.orbita[data-orbita="${k}"]`).classList.add("feita");
       j.colocados++; j.certas++; j.feitas++;
-      ganharXpJogo(2);
+      ganharXpJogo(6);
       document.getElementById("ss-conta").textContent = `${j.colocados} de 8`;
       document.querySelector(".quiz-barra > i").style.width = `${j.colocados / 8 * 100}%`;
       anunciar(`${PLANETAS[k].nome}: certo.`);
@@ -1890,7 +1893,7 @@ function terminarOrdemPlanetas(completo) {
 function iniciarLuas() {
   const ss = svgSistemaSolar({ classe: "a-ligar", rotulos: true });
   const luas = baralhar(LUAS).slice(0, 8);
-  const j = novoJogo({ nome: "Sistema solar: luas", erros: 0, colocados: 0, total: luas.length });
+  const j = novoJogo({ modo: "sistema-solar", nome: "Sistema solar: luas", erros: 0, colocados: 0, total: luas.length });
   j.terminar = () => terminarLuas(false);
   render(`
     ${topoJogo({ progresso: 0, contador: `<span id="ss-conta">0 de ${luas.length}</span>`, contexto: "Sistema solar", icone: "moon" })}
@@ -1906,7 +1909,7 @@ function iniciarLuas() {
     verificar: (lua, planeta) => LUAS.find(l => l[0] === lua)[1] === planeta,
     aoCerto: (peca, alvo) => {
       j.colocados++; j.certas++; j.feitas++;
-      ganharXpJogo(2);
+      ganharXpJogo(6);
       alvo.classList.add("acerto"); setTimeout(() => alvo.classList.remove("acerto"), 700);
       const p = PLANETAS.find(x => x.id === alvo.dataset.alvo);
       document.getElementById("ronda-fb").innerHTML = `<p class="estado ok">${icone("circle-check")}<span>${esc(peca.dataset.peca)} é uma lua ${esc(prep("de", p.nome))}.</span></p>`;
@@ -2101,7 +2104,7 @@ function salaDuelo(d, meu) {
 
 function jogarDuelo(d, meu) {
   const perguntas = d.perguntas.map(q => BANCO_POR_ID.get(q.id) && { ...BANCO_POR_ID.get(q.id), opcoesFixas: q.opcoes }).filter(Boolean);
-  const j = novoJogo({ nome: "Duelo em direto", d, meu, perguntas, desvio: d.agora - Date.now(), atual: -1, fase: "", minhas: {}, ultimo: d });
+  const j = novoJogo({ modo: "duelo", nome: "Duelo em direto", d, meu, perguntas, desvio: d.agora - Date.now(), atual: -1, fase: "", minhas: {}, ultimo: d });
   const ciclo = d.duracao + d.pausa;
   const relogio = () => Date.now() + j.desvio;
   j.terminar = () => { if (confirm("Sair do duelo? Os outros continuam a jogar.")) { sairJogo(); irPara("jogos"); } };
@@ -2207,7 +2210,7 @@ async function terminarDuelo(j) {
   try { dd = await api("duelo/" + j.d.id); } catch (_) {}
   const minhasCertas = Object.values(j.minhas).filter(x => x.certo).length;
   j.certas = minhasCertas; j.feitas = Object.keys(j.minhas).length;
-  if (!j.xpDado && minhasCertas) { j.xpDado = true; ganharXpJogo(minhasCertas * 3, minhasCertas); }
+  if (!j.xpDado && minhasCertas) { j.xpDado = true; ganharXpJogo(minhasCertas * 10, minhasCertas); }
   const { tabela } = pontosDuelo(dd);
   if (tabela[0] && tabela[0].nome.toLowerCase() === j.meu.nome.toLowerCase() && tabela.length > 1) marcar("duelos-ganhos", "+1");
   sairJogo();
@@ -2283,7 +2286,7 @@ function ecraFesta() {
 }
 function iniciarFesta(nomes, rondas, cat) {
   const pool = baralhar(cat ? BANCO.filter(p => p.cat === cat) : BANCO).slice(0, nomes.length * rondas);
-  const j = novoJogo({ nome: "Modo festa", nomes, rondas, cat, pool, vez: 0, pontos: nomes.map(() => 0), certasDe: nomes.map(() => 0) });
+  const j = novoJogo({ modo: "festa", nome: "Modo festa", nomes, rondas, cat, pool, vez: 0, pontos: nomes.map(() => 0), certasDe: nomes.map(() => 0) });
   j.terminar = () => { if (confirm("Acabar a festa agora?")) fimFesta(); };
   passarTelemovel();
 }
@@ -2363,7 +2366,7 @@ function fimFesta() {
 const ZOOM_INICIAL = 7, ZOOM_SEGUNDOS = 14;
 function iniciarQuadros() {
   iniciarRondas({
-    id: "quadros", nome: "Quadros ao pormenor", icone: "palette", pontos: true, xp: 4,
+    id: "quadros", nome: "Quadros ao pormenor", icone: "palette", pontos: true, xp: 12,
     gerar: () => baralhar(QUADROS).slice(0, 8).map(q => {
       const pintor = Math.random() < 0.35;
       const outros = baralhar(QUADROS.filter(x => x[0] !== q[0] && (!pintor || x[2] !== q[2])));

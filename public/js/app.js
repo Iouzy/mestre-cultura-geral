@@ -143,6 +143,7 @@ async function enviarProgresso() {
   if (!conta) return;
   syncTimer = null;
   try {
+    estado.areas = resumoAreas();
     await api("progress", { method: "PUT", body: { estado } });
     infoSync(`Progresso guardado na nuvem, na conta ${conta.nome}.`);
   } catch (e) {
@@ -173,6 +174,7 @@ function juntar(a, b) {
            mapa: juntarMapa(a.mapa, b.mapa),
            mapaNomes: Math.max(a.mapaNomes || 0, b.mapaNomes || 0),
            mapaXp: juntarMapaXp(a.mapaXp, b.mapaXp),
+           uso: juntarUso(a.uso, b.uso),
            recordes: juntarRecordes(a.recordes, b.recordes),
            diario: (a.diario?.dia || "") >= (b.diario?.dia || "") ? a.diario : b.diario };
 }
@@ -289,6 +291,7 @@ function registar(p, certo) {
 
   contarDia();
   anotarDia({ r: 1, c: certo ? 1 : 0, xp: ganho });
+  anotarUso({ r: 1, c: certo ? 1 : 0, xp: ganho });
   const hora = new Date().getHours();
   if (hora >= 5 && hora < 8) marcar("madrugador", true);
   if (hora < 5) marcar("coruja", true);
@@ -315,6 +318,73 @@ function ganharXP(n, nomes = 0) {
   if (nomes) estado.mapaNomes = (estado.mapaNomes || 0) + nomes;
   contarDia();
   anotarDia({ xp: n });
+  anotarUso({ xp: n });
+}
+
+// ---------- Uso: o que se joga em cada modo (para as estatísticas do site) ----------
+// estado.uso[modo] = { v: vezes que abriu, r: respostas, c: certas, xp, ms: tempo, u: último dia }
+let usoAtual = null; // { modo, inicio, j: jogo aberto (opcional), f, c: respostas e certas do jogo já contadas }
+const USO_MAX_MS = 30 * 60000; // um ecrã parado não conta mais do que 30 minutos de cada vez
+function linhaUso(modo) {
+  estado.uso = estado.uso || {};
+  return estado.uso[modo] || (estado.uso[modo] = { v: 0, r: 0, c: 0, xp: 0, ms: 0, u: hoje() });
+}
+// `j`: jogo que conta as respostas em j.feitas / j.certas em vez de as anotar uma a uma.
+function abrirUso(modo, { nova = true, j = null } = {}) {
+  fecharUso();
+  if (!modo) return;
+  usoAtual = { modo, inicio: Date.now(), j, f: j?.feitas || 0, c: j?.certas || 0 };
+  const l = linhaUso(modo);
+  if (nova) l.v++;
+  l.u = hoje();
+}
+function anotarUso({ r = 0, c = 0, xp = 0 }) {
+  if (!usoAtual) return;
+  const l = linhaUso(usoAtual.modo);
+  l.r += r; l.c += c; l.xp += xp; l.u = hoje();
+}
+// Junta ao modo aberto o tempo e as respostas desde a última vez (também quando se fecha a página).
+function acumularUso() {
+  const a = usoAtual;
+  if (!a) return;
+  const l = linhaUso(a.modo), agora = Date.now();
+  l.ms += Math.min(Math.max(0, agora - a.inicio), USO_MAX_MS);
+  a.inicio = agora;
+  if (a.j) {
+    l.r += Math.max(0, (a.j.feitas || 0) - a.f); l.c += Math.max(0, (a.j.certas || 0) - a.c);
+    a.f = a.j.feitas || 0; a.c = a.j.certas || 0;
+  }
+}
+function fecharUso(soModo = null) {
+  if (!usoAtual || (soModo && usoAtual.modo !== soModo)) return;
+  acumularUso();
+  usoAtual = null;
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden" || !usoAtual) return;
+  acumularUso();
+  try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) {}
+});
+function juntarUso(a = {}, b = {}) {
+  const r = { ...a };
+  for (const [m, v] of Object.entries(b || {})) {
+    const u = r[m];
+    r[m] = !u ? v : { v: Math.max(u.v || 0, v.v || 0), r: Math.max(u.r || 0, v.r || 0), c: Math.max(u.c || 0, v.c || 0),
+                      xp: Math.max(u.xp || 0, v.xp || 0), ms: Math.max(u.ms || 0, v.ms || 0), u: (u.u || "") > (v.u || "") ? u.u : v.u };
+  }
+  return r;
+}
+// Respostas, certas e dominadas por área (vai para a nuvem com o progresso; o servidor não conhece as perguntas).
+function resumoAreas() {
+  const r = {};
+  for (const [id, x] of Object.entries(estado.prog || {})) {
+    const p = BANCO_POR_ID.get(id);
+    if (!p) continue;
+    const a = r[p.cat] || (r[p.cat] = { r: 0, c: 0, d: 0 });
+    a.r += (x.certas || 0) + (x.erradas || 0); a.c += x.certas || 0;
+    if ((x.caixa || 0) >= CAIXA_DOMINADA) a.d++;
+  }
+  return r;
 }
 
 // No mapa, cada nome (e o bónus de cada jogo) só dá XP uma vez por semana, para não se repetir
@@ -417,6 +487,7 @@ function rota() {
     case "ler": return CATEGORIAS[a] ? ecraLista(a) : ecraNaoEncontrado();
     case "ranking": return ecraRanking();
     case "estatisticas": return ecraEstatisticas();
+    case "admin": return ecraAdmin(a);
     case "conquistas": return ecraConquistas();
     case "jogos": return ecraJogos(a);
     case "jogo": return abrirJogo(a, partesRota().slice(2));
@@ -581,6 +652,7 @@ function ecraArea(cat) {
 let sessao = null;
 
 function sairSessao() {
+  if (sessao) fecharUso();
   if (sessao?.timer) clearInterval(sessao.timer);
   sessao = null;
 }
@@ -589,6 +661,7 @@ function novaSessao(dados) {
   sairSessao();
   sessao = { tipo: "quiz", i: 0, certas: 0, feitas: 0, erros: [], respondida: false, tempo: 0, segundos: 0,
              seguidas: 0, melhorSeguidas: 0, xp0: estado.xp, inicio: Date.now(), novasDominadas: [], conquistasNovas: [], ...dados };
+  abrirUso(sessao.modo || "perguntas");
   if (sessao.segundos) {
     sessao.fim = Date.now() + sessao.segundos * 1000;
     sessao.timer = setInterval(tick, 250);
@@ -598,7 +671,8 @@ function novaSessao(dados) {
 function iniciarQuiz(cat, n, nome, { misturar = false, segundos = 0 } = {}) {
   const perguntas = misturar ? baralhar(escolher(cat, BANCO.length)).slice(0, n) : escolher(cat, n);
   if (!perguntas.length) return rota();
-  novaSessao({ cat, nome, perguntas, segundos, recomecar: () => iniciarQuiz(cat, n, nome, { misturar, segundos }) });
+  novaSessao({ cat, nome, perguntas, segundos, modo: segundos ? "relampago" : misturar ? "mistura" : "perguntas",
+               recomecar: () => iniciarQuiz(cat, n, nome, { misturar, segundos }) });
   mostrarPergunta();
 }
 
@@ -611,7 +685,7 @@ function iniciarBandeiras() {
     ...baralhar(lista.filter(p => !r(p))),
     ...baralhar(lista.filter(p => r(p) && r(p).proxima > agora)),
   ].slice(0, 10);
-  novaSessao({ cat: "geografia", nome: "Bandeiras do mundo", perguntas, recomecar: iniciarBandeiras });
+  novaSessao({ cat: "geografia", nome: "Bandeiras do mundo", modo: "bandeiras", perguntas, recomecar: iniciarBandeiras });
   mostrarPergunta();
 }
 
@@ -800,6 +874,7 @@ function mostrarResultado() {
   const s = sessao;
   s.terminada = true;
   clearInterval(s.timer);
+  fecharUso();
   if (s.desafio) return terminarDesafio(s);
   if (s.licao) return terminarLicao(s);
   sessao = null;
@@ -836,7 +911,7 @@ function mostrarResultado() {
   document.getElementById("denovo").onclick = s.recomecar;
   const be = document.getElementById("erros");
   if (be) be.onclick = () => {
-    novaSessao({ cat: s.cat, nome: "Repetir os erros", perguntas: baralhar(erros), recomecar: s.recomecar });
+    novaSessao({ cat: s.cat, nome: "Repetir os erros", modo: "repetir-erros", perguntas: baralhar(erros), recomecar: s.recomecar });
     mostrarPergunta();
   };
   animarConquistas();
@@ -941,7 +1016,7 @@ function ecraEstudo(licao) {
 }
 
 function testarLicao(licao) {
-  novaSessao({ licao, cat: licao.cat, nome: nomeLicao(licao), perguntas: baralhar(licao.perguntas) });
+  novaSessao({ licao, modo: "licoes", cat: licao.cat, nome: nomeLicao(licao), perguntas: baralhar(licao.perguntas) });
   mostrarPergunta();
 }
 
@@ -952,6 +1027,7 @@ function terminarLicao(s) {
   estado.licoes[licao.id] = true;
   estado.xp += 15; // bónus por concluir a lição
   anotarDia({ xp: 15 });
+  linhaUso("licoes").xp += 15;
   verificarConquistas({ silencioso: true, destino: s });
   guardar(); atualizarTopo();
   const seguinte = proximaLicao(licao.cat) || proximaLicao();
@@ -981,7 +1057,7 @@ function terminarLicao(s) {
 function iniciarCartoes(cat) {
   const perguntas = escolher(cat, 20);
   if (!perguntas.length) return rota();
-  novaSessao({ tipo: "cartoes", cat, nome: `${nomeCat(cat)}, cartões`, perguntas, recomecar: () => iniciarCartoes(cat) });
+  novaSessao({ tipo: "cartoes", modo: "cartoes", cat, nome: `${nomeCat(cat)}, cartões`, perguntas, recomecar: () => iniciarCartoes(cat) });
   mostrarCartao();
 }
 
@@ -1222,7 +1298,7 @@ async function ecraMinhaConta() {
     <h1 class="titulo" translate="no">${esc(conta.nome)}</h1>
     <p class="sub">O teu progresso fica guardado na nuvem e conta para o ranking. Podes entrar com esta conta em qualquer dispositivo.</p>
     <div id="aviso-codigo"></div>
-    <div class="botoes" style="margin-top:24px"><a class="btn" href="#/ranking">${icone("trophy")}Ver o ranking</a></div>
+    <div class="botoes" style="margin-top:24px" id="botoes-conta"><a class="btn" href="#/ranking">${icone("trophy")}Ver o ranking</a></div>
 
     <section class="bloco" aria-labelledby="h-pass">
       <h2 id="h-pass">Mudar a palavra-passe</h2>
@@ -1327,6 +1403,8 @@ async function ecraMinhaConta() {
     semCodigo = !info.tem_codigo;
     if (id === navId) {
       mostrarEmail(info.email);
+      if (info.admin) document.getElementById("botoes-conta")?.insertAdjacentHTML("beforeend",
+        `<a class="btn" href="#/admin">${icone("chart")}Estatísticas do site</a>`);
       const iEmail = document.getElementById("f-email");
       if (iEmail && !iEmail.value) iEmail.value = info.email || "";
     }
@@ -1536,7 +1614,7 @@ function ecraEstatisticas() {
 function treinarPontosFracos() {
   const lista = calcularEstatisticas().fracos.slice(0, 15).map(f => f.p);
   if (!lista.length) return irPara("estatisticas");
-  novaSessao({ nome: "Pontos fracos", perguntas: baralhar(lista), recomecar: treinarPontosFracos });
+  novaSessao({ nome: "Pontos fracos", modo: "pontos-fracos", perguntas: baralhar(lista), recomecar: treinarPontosFracos });
   mostrarPergunta();
 }
 
@@ -1737,7 +1815,7 @@ async function ecraDesafio(id, comecarJa = false) {
 
   const perguntas = desafio.perguntas.map(q => BANCO_POR_ID.get(q.id) && { ...BANCO_POR_ID.get(q.id), opcoesFixas: q.opcoes }).filter(Boolean);
   const comecar = () => {
-    novaSessao({ desafio, nome: ehDiario(desafio) ? "Desafio do dia" : `Desafio de ${desafio.criador}`, perguntas });
+    novaSessao({ desafio, modo: ehDiario(desafio) ? "diario" : "desafiar", nome: ehDiario(desafio) ? "Desafio do dia" : `Desafio de ${desafio.criador}`, perguntas });
     mostrarPergunta();
   };
   if (comecarJa && nomeGuardado()) return comecar();

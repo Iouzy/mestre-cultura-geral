@@ -38,7 +38,13 @@ Separador **Jogos** no menu, com filtros por grupo; cada área mostra os seus jo
 - **Pensar:** Mais ou menos, Ordenar, Liga os pares, Pistas, Linha do tempo, Quadros ao pormenor, Escreve todos (14 listas).
 - **Com amigos:** Desafio do dia, Duelo em direto (até 8 pessoas, cada uma no seu telemóvel), Modo festa (um telemóvel passa de mão em mão), Desafiar um amigo.
 
-XP dos jogos: cada certa dá 2 a 4 XP. Nos jogos de listas fixas (mapa, Escreve todos, tabela periódica) cada nome só dá XP uma vez por semana. O Modo festa não dá XP.
+XP dos jogos: cada certa dá 5 a 12 XP (as perguntas normais dão 12 a 22). Nos jogos de listas fixas (mapa, Escreve todos, tabela periódica) cada nome dá 2 XP e só uma vez por semana. O Modo festa não dá XP.
+
+## Estatísticas do site (`#/admin`)
+O que se faz no site, no total e por pessoa: contas ativas por dia, respostas por dia, cada modo/jogo (pessoas, vezes, respostas, acerto, XP, tempo), cada área e a página de cada conta.
+- Só para as contas na variável **`ADMINS`** do Cloudflare Pages (Settings → Variables and Secrets), com os nomes separados por vírgulas, ex.: `Louzy, Bibi`. Depois de a mudar, publica outra vez.
+- Quem tem acesso vê o botão *Estatísticas do site* na página da conta.
+- Cada navegador conta o uso no progresso (`estado.uso`) e o servidor guarda um resumo pequeno na coluna `stats` quando o progresso é gravado. A contagem por modo começa nesta versão; as áreas e os dias ativos já vêm do progresso antigo.
 
 Dados: `js/jogos-dados.js` (tabela periódica, listas, acontecimentos, corpo humano, sistema solar, quadros) e `js/jogos-geo.js` (população, área, capital e vizinhos de cada país, gerado por `ferramentas/gerar-jogos-geo.mjs` a partir de Natural Earth). Imagens dos quadros: domínio público, Wikimedia Commons (`img/quadros/CREDITOS.md`).
 

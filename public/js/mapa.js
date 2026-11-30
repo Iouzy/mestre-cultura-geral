@@ -76,6 +76,7 @@ function sairMapa() {
 function pausarJogo() {
   const j = mapa && mapa.jogo;
   if (j && j.desde) { j.decorrido += Date.now() - j.desde; j.desde = null; }
+  fecharUso("mapa");
   if (mapa) clearInterval(mapa.timer);
 }
 
@@ -529,7 +530,10 @@ function iniciarJogo(chave) {
     const indice = new Map();
     alvos.forEach(a => a.normas.forEach(nm => { if (!indice.has(nm)) indice.set(nm, []); if (!indice.get(nm).includes(a.id)) indice.get(nm).push(a.id); }));
     j = jogosMapa[chave] = { chave, tipo: tipoJogo(chave), cc: mapa.pais?.cc || "", alvos, indice, achados: [], decorrido: 0, desde: null, fim: null };
+    j.novo = true;
   }
+  abrirUso("mapa", { nova: !!j.novo });
+  j.novo = false;
   mapa.jogo = j;
   marcarMundo();
   marcarPais();
@@ -711,6 +715,7 @@ function acertar(id) {
   const j = mapa.jogo;
   if (!j || j.fim || j.achados.includes(id)) return;
   j.achados.push(id);
+  anotarUso({ r: 1, c: 1 });
   // Cada nome certo dá XP logo, para não se perder se a pessoa sair a meio do jogo,
   // mas só uma vez por semana (também conta se o nome já saiu noutro jogo, ex.: Europa e Mundo).
   const chaveXp = chaveXpNome(j, id);
@@ -771,7 +776,7 @@ function terminarJogo(completo) {
   // Bónus por escrever todos: também só uma vez por semana em cada jogo.
   const chaveBonus = `bonus:${j.cc || ""}:${j.chave}`;
   const bonus = completo && xpMapaLivre(chaveBonus) ? Math.min(50, 10 + j.alvos.length) : 0;
-  if (bonus) { gastarXpMapa(chaveBonus); ganharXP(bonus); }
+  if (bonus) { gastarXpMapa(chaveBonus); ganharXP(bonus); linhaUso("mapa").xp += bonus; }
   j.fim = { tempo, recorde, xp: (j.xp || 0) + bonus };
   verificarConquistas();
   guardar();
