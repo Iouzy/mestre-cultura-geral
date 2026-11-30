@@ -3,7 +3,8 @@
 
 CREATE TABLE IF NOT EXISTS users (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  nome       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  nome       TEXT NOT NULL UNIQUE COLLATE NOCASE,   -- é com o nome que se entra
+  email      TEXT,                         -- opcional, em minúsculas, único quando existe
   pass_hash  TEXT NOT NULL,                -- PBKDF2-SHA256
   pass_salt  TEXT NOT NULL,
   estado     TEXT NOT NULL DEFAULT '{}',   -- progresso completo (JSON)
@@ -44,6 +45,14 @@ CREATE TABLE IF NOT EXISTS desafio_resultados (
   PRIMARY KEY (desafio_id, nome)
 );
 
+-- Mudança de domínio: progresso do navegador à espera de ser levantado no domínio novo (uso único, 15 min).
+CREATE TABLE IF NOT EXISTS transferencias (
+  id     TEXT PRIMARY KEY,
+  dados  TEXT NOT NULL,
+  expira INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_users_xp ON users(xp DESC);
 CREATE INDEX IF NOT EXISTS idx_users_semana ON users(semana, xp_semana DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
