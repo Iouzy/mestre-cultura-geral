@@ -629,13 +629,16 @@ function iniciarBandeiraErrada() {
     },
     html: r => `<h1 class="pergunta">Qual é a bandeira ${esc(dePais(r.c))}?</h1>
       <ul class="bandeiras-grelha">${r.opcoes.map((c, k) => `<li><button class="bandeira-opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}" aria-label="Bandeira ${k + 1}">
-        <span class="tecla" aria-hidden="true">${k + 1}</span>${imgPais(c, "bandeira-escolha")}</button></li>`).join("")}</ul>`,
+        <span class="tecla" aria-hidden="true">${k + 1}</span>${imgPais(c, "bandeira-escolha")}<span class="bandeira-nome" aria-hidden="true">&nbsp;</span></button></li>`).join("")}</ul>`,
     ligar: r => main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
       if (jogo.respondida) return;
       const k = +b.dataset.k, certo = r.opcoes[k] === r.c;
       main.querySelectorAll("[data-k]").forEach((x, i) => {
         x.disabled = true;
-        x.insertAdjacentHTML("beforeend", `<span class="bandeira-nome">${esc(nomePais(r.opcoes[i]))}</span>`);
+        // O espaço do nome já estava reservado: a grelha não mexe ao responder.
+        const nome = x.querySelector(".bandeira-nome");
+        nome.textContent = nomePais(r.opcoes[i]);
+        nome.removeAttribute("aria-hidden");
         x.classList.add(r.opcoes[i] === r.c ? "certa" : i === k ? "errada" : "apagada");
       });
       respostaRonda(certo, { texto: certo ? "" : `Escolheste a bandeira ${esc(dePais(r.opcoes[k]))}.` });
