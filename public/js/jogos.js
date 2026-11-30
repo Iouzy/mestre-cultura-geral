@@ -56,6 +56,8 @@ const JOGOS = [
     abrir: () => ecraCorpo(), areas: ["corpo"] },
   { id: "sistema-solar", grupo: "ciencias", icone: "orbit", nome: "Sistema solar", desc: "Põe os planetas na órbita certa e leva cada lua ao seu planeta.",
     abrir: () => ecraSistemaSolar(), areas: ["ciencias"] },
+  { id: "quadros", grupo: "pensar", icone: "palette", nome: "Quadros ao pormenor", desc: "Um pormenor de um quadro famoso que se vai afastando. Que quadro é? Quem o pintou?",
+    abrir: () => iniciarQuadros(), recorde: "quadros", unidade: ["ponto", "pontos"], areas: ["arte"] },
   { id: "escreve", grupo: "pensar", icone: "keyboard", nome: "Escreve todos", desc: "Os planetas, os reis de Portugal, os países da UE… Quantos sabes de cor?",
     abrir: () => ecraEscreveTodos(), areas: ["portugal", "historia", "mitologia"] },
 
@@ -2352,4 +2354,52 @@ function fimFesta() {
       </div>
     </div>`, { titulo: "Modo festa", sessao: true });
   document.getElementById("denovo").onclick = () => iniciarFesta(nomes, rondas, cat);
+}
+
+// =====================================================================
+//  Quadros ao pormenor: um bocadinho de um quadro famoso, muito ampliado,
+//  que se vai afastando. Quanto mais cedo acertares, mais pontos.
+// =====================================================================
+const ZOOM_INICIAL = 7, ZOOM_SEGUNDOS = 14;
+function iniciarQuadros() {
+  iniciarRondas({
+    id: "quadros", nome: "Quadros ao pormenor", icone: "palette", pontos: true, xp: 4,
+    gerar: () => baralhar(QUADROS).slice(0, 8).map(q => {
+      const pintor = Math.random() < 0.35;
+      const outros = baralhar(QUADROS.filter(x => x[0] !== q[0] && (!pintor || x[2] !== q[2])));
+      const unicos = [...new Map(outros.map(x => [pintor ? x[2] : x[1], x])).values()].slice(0, 3);
+      return { q, pintor, opcoes: baralhar([q, ...unicos]).map(x => pintor ? x[2] : x[1]), foco: [15 + Math.random() * 70, 15 + Math.random() * 70] };
+    }),
+    html: r => `<h1 class="pergunta">${r.pintor ? "Quem pintou este quadro?" : "Que quadro é este?"}</h1>
+      <div class="quadro-lupa" id="lupa" style="background-image:url('img/quadros/${r.q[0]}.jpg');background-position:${r.foco[0]}% ${r.foco[1]}%;background-size:${ZOOM_INICIAL * 100}%" role="img" aria-label="Pormenor de um quadro famoso, a afastar-se aos poucos"></div>
+      ${opcoesTexto(r.opcoes)}
+      <p class="sub pequeno credito">Imagens do domínio público, da Wikimedia Commons.</p>`,
+    ligar: r => {
+      const j = jogo, lupa = document.getElementById("lupa");
+      const t0 = Date.now();
+      // Carrega a imagem antes de começar a contar.
+      const img = new Image();
+      img.src = `img/quadros/${r.q[0]}.jpg`;
+      const comecar = () => {
+        const prop = img.naturalWidth / img.naturalHeight || 1.3;
+        lupa.style.aspectRatio = String(Math.max(0.75, Math.min(1.8, prop)));
+        j.timerRonda = setInterval(() => {
+          const k = Math.min(1, (Date.now() - t0) / (ZOOM_SEGUNDOS * 1000));
+          const z = ZOOM_INICIAL - (ZOOM_INICIAL - 1) * (1 - Math.pow(1 - k, 2));
+          lupa.style.backgroundSize = `${z * 100}%`;
+          if (k >= 1) clearInterval(j.timerRonda);
+        }, 50);
+      };
+      img.complete ? comecar() : (img.onload = comecar);
+      ligarOpcoes(r.opcoes, r.pintor ? r.q[2] : r.q[1], certo => {
+        clearInterval(j.timerRonda);
+        lupa.style.transition = "background-size .6s var(--curva-saida)";
+        lupa.style.backgroundSize = "100%";
+        const k = Math.min(1, (Date.now() - t0) / (ZOOM_SEGUNDOS * 1000));
+        const pontos = Math.max(1, Math.round(10 * (1 - k * 0.8)));
+        respostaRonda(certo, { pontos, texto: `<i>${esc(r.q[1])}</i>, de ${esc(r.q[2])} (${esc(r.q[3])}).` });
+      });
+    },
+    falha: r => `<li><div class="rever-bandeira"><img class="quadro-mini" src="img/quadros/${r.q[0]}.jpg" alt="" loading="lazy"><div><p class="q">${esc(r.q[1])}</p><p class="a">${esc(r.q[2])}, ${esc(r.q[3])}</p></div></div></li>`,
+  });
 }

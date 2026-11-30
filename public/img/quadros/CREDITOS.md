@@ -1,0 +1,28 @@
+# Créditos das imagens dos quadros
+
+Todas as imagens são de obras em domínio público, obtidas na Wikimedia Commons e reduzidas para 1000 px.
+
+- `almoco-relva.jpg`: [Edouard Manet - Luncheon on the Grass - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:Edouard_Manet_-_Luncheon_on_the_Grass_-_Google_Art_Project.jpg) (domínio público)
+- `brinco-perola.jpg`: [1665 Girl with a Pearl Earring.jpg](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg) (domínio público)
+- `comedores-batata.jpg`: [Van-willem-vincent-gogh-die-kartoffelesser-03850.jpg](https://commons.wikimedia.org/wiki/File:Van-willem-vincent-gogh-die-kartoffelesser-03850.jpg) (domínio público)
+- `criacao-adao.jpg`: [Michelangelo - Creation of Adam (cropped).jpg](https://commons.wikimedia.org/wiki/File:Michelangelo_-_Creation_of_Adam_(cropped).jpg) (domínio público)
+- `escola-atenas.jpg`: ["The School of Athens" by Raffaello Sanzio da Urbino.jpg](https://commons.wikimedia.org/wiki/File:%22The_School_of_Athens%22_by_Raffaello_Sanzio_da_Urbino.jpg) (domínio público)
+- `girassois.jpg`: [Vincent Willem van Gogh 127.jpg](https://commons.wikimedia.org/wiki/File:Vincent_Willem_van_Gogh_127.jpg) (domínio público)
+- `grande-jatte.jpg`: [A Sunday on La Grande Jatte, Georges Seurat, 1884.jpg](https://commons.wikimedia.org/wiki/File:A_Sunday_on_La_Grande_Jatte,_Georges_Seurat,_1884.jpg) (domínio público)
+- `grande-onda.jpg`: [Tsunami by hokusai 19th century.jpg](https://commons.wikimedia.org/wiki/File:Tsunami_by_hokusai_19th_century.jpg) (domínio público)
+- `impressao.jpg`: [Claude Monet, Impression, soleil levant.jpg](https://commons.wikimedia.org/wiki/File:Claude_Monet,_Impression,_soleil_levant.jpg) (domínio público)
+- `jangada-medusa.jpg`: [JEAN LOUIS THÉODORE GÉRICAULT - La Balsa de la Medusa (Museo del Louvre, 1818-19).jpg](https://commons.wikimedia.org/wiki/File:JEAN_LOUIS_TH%C3%89ODORE_G%C3%89RICAULT_-_La_Balsa_de_la_Medusa_(Museo_del_Louvre,_1818-19).jpg) (domínio público)
+- `jardim-delicias.jpg`: [The Garden of earthly delights.jpg](https://commons.wikimedia.org/wiki/File:The_Garden_of_earthly_delights.jpg) (domínio público)
+- `juramento-horacios.jpg`: [Jacques-Louis David, Le Serment des Horaces.jpg](https://commons.wikimedia.org/wiki/File:Jacques-Louis_David,_Le_Serment_des_Horaces.jpg) (domínio público)
+- `liberdade.jpg`: [Eugène Delacroix - Le 28 Juillet. La Liberté guidant le peuple.jpg](https://commons.wikimedia.org/wiki/File:Eug%C3%A8ne_Delacroix_-_Le_28_Juillet._La_Libert%C3%A9_guidant_le_peuple.jpg) (domínio público)
+- `meninas.jpg`: [Las Meninas, by Diego Velázquez, from Prado in Google Earth.jpg](https://commons.wikimedia.org/wiki/File:Las_Meninas,_by_Diego_Vel%C3%A1zquez,_from_Prado_in_Google_Earth.jpg) (domínio público)
+- `mona-lisa.jpg`: [Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg](https://commons.wikimedia.org/wiki/File:Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg) (domínio público)
+- `nascimento-venus.jpg`: [Sandro Botticelli - La nascita di Venere - Google Art Project - edited.jpg](https://commons.wikimedia.org/wiki/File:Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg) (domínio público)
+- `ninfeias.jpg`: [Claude Monet - Water Lilies - 1906, Ryerson.jpg](https://commons.wikimedia.org/wiki/File:Claude_Monet_-_Water_Lilies_-_1906,_Ryerson.jpg) (domínio público)
+- `noite-estrelada.jpg`: [Van Gogh - Starry Night - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg) (domínio público)
+- `o-beijo.jpg`: [The Kiss - Gustav Klimt - Google Cultural Institute.jpg](https://commons.wikimedia.org/wiki/File:The_Kiss_-_Gustav_Klimt_-_Google_Cultural_Institute.jpg) (domínio público)
+- `o-grito.jpg`: [Edvard Munch, 1893, The Scream, oil, tempera and pastel on cardboard, 91 x 73 cm, National Gallery of Norway.jpg](https://commons.wikimedia.org/wiki/File:Edvard_Munch,_1893,_The_Scream,_oil,_tempera_and_pastel_on_cardboard,_91_x_73_cm,_National_Gallery_of_Norway.jpg) (domínio público)
+- `ronda-noite.jpg`: [The Night Watch - HD.jpg](https://commons.wikimedia.org/wiki/File:The_Night_Watch_-_HD.jpg) (domínio público)
+- `tres-maio.jpg`: [El Tres de Mayo, by Francisco de Goya, from Prado thin black margin.jpg](https://commons.wikimedia.org/wiki/File:El_Tres_de_Mayo,_by_Francisco_de_Goya,_from_Prado_thin_black_margin.jpg) (domínio público)
+- `ultima-ceia.jpg`: [The Last Supper - Leonardo Da Vinci - High Resolution 32x16.jpg](https://commons.wikimedia.org/wiki/File:The_Last_Supper_-_Leonardo_Da_Vinci_-_High_Resolution_32x16.jpg) (domínio público)
+- `viajante-nevoa.jpg`: [Caspar David Friedrich - Wanderer above the sea of fog.jpg](https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Wanderer_above_the_sea_of_fog.jpg) (domínio público)

@@ -202,3 +202,20 @@ const PERGUNTAS_PLANETAS = [
   ["Qual é o planeta com mais luas conhecidas?", "saturno"], ["Que planeta tem um dia mais longo do que o ano?", "venus"],
   ["Qual foi o primeiro planeta descoberto com telescópio?", "urano"], ["Que planeta tem a lua Tritão?", "neptuno"],
 ];
+
+// Quadros famosos (imagens do domínio público, da Wikimedia Commons: ver img/quadros/CREDITOS.md).
+// [id da imagem, título, pintor, data]
+const QUADROS = [
+  ["mona-lisa", "Mona Lisa", "Leonardo da Vinci", "c. 1503–1519"], ["ultima-ceia", "A Última Ceia", "Leonardo da Vinci", "1495–1498"],
+  ["noite-estrelada", "A Noite Estrelada", "Vincent van Gogh", "1889"], ["girassois", "Os Girassóis", "Vincent van Gogh", "1888"],
+  ["comedores-batata", "Os Comedores de Batata", "Vincent van Gogh", "1885"], ["o-grito", "O Grito", "Edvard Munch", "1893"],
+  ["nascimento-venus", "O Nascimento de Vénus", "Sandro Botticelli", "c. 1485"], ["brinco-perola", "A Rapariga com Brinco de Pérola", "Johannes Vermeer", "c. 1665"],
+  ["ronda-noite", "A Ronda da Noite", "Rembrandt", "1642"], ["impressao", "Impressão, Nascer do Sol", "Claude Monet", "1872"],
+  ["ninfeias", "Ninfeias", "Claude Monet", "1906"], ["o-beijo", "O Beijo", "Gustav Klimt", "1907–1908"],
+  ["meninas", "As Meninas", "Diego Velázquez", "1656"], ["escola-atenas", "A Escola de Atenas", "Rafael", "1509–1511"],
+  ["jardim-delicias", "O Jardim das Delícias Terrenas", "Hieronymus Bosch", "c. 1500"], ["liberdade", "A Liberdade Guiando o Povo", "Eugène Delacroix", "1830"],
+  ["almoco-relva", "Almoço na Relva", "Édouard Manet", "1863"], ["tres-maio", "O 3 de Maio de 1808", "Francisco de Goya", "1814"],
+  ["jangada-medusa", "A Jangada da Medusa", "Théodore Géricault", "1818–1819"], ["grande-jatte", "Um Domingo à Tarde na Ilha de Grande Jatte", "Georges Seurat", "1884–1886"],
+  ["viajante-nevoa", "O Viajante sobre o Mar de Névoa", "Caspar David Friedrich", "c. 1818"], ["grande-onda", "A Grande Onda de Kanagawa", "Katsushika Hokusai", "c. 1831"],
+  ["criacao-adao", "A Criação de Adão", "Miguel Ângelo", "c. 1512"], ["juramento-horacios", "O Juramento dos Horácios", "Jacques-Louis David", "1784"],
+];

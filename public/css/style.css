@@ -1023,3 +1023,8 @@ button.elemento:disabled { cursor: default; }
 .festa-placar li { display: inline-flex; gap: 10px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--linha-forte); font-size: var(--t-sm); }
 .festa-placar li.atual { border-color: var(--ouro); }
 .festa-placar b { color: var(--ouro); font-variant-numeric: tabular-nums; }
+
+/* Quadros ao pormenor */
+.quadro-lupa { width: 100%; max-height: 52vh; aspect-ratio: 4 / 3; margin: 16px 0 20px; border-radius: var(--r-m); background-color: #111; background-repeat: no-repeat; box-shadow: 0 0 0 1px var(--linha); }
+.quadro-mini { width: 72px; height: 56px; object-fit: cover; border-radius: 4px; flex: none; }
+.credito { margin-top: 12px; }
