@@ -675,6 +675,10 @@ TABELAS.push(
       ["Faro","Farense"],["Évora","Eborense"],["Aveiro","Aveirense"],["Funchal","Funchalense"],["Guimarães","Vimaranense"],
       ["Leiria","Leiriense"],["Viana do Castelo","Vianense"],["Setúbal","Setubalense"],["Santarém","Escalabitano"],["Bragança","Brigantino"],
       ["Castelo Branco","Albicastrense"],["Beja","Bejense"],["Chaves","Flaviense"],["Lamego","Lamecense"],["Tomar","Nabantino"],
+      ["Portalegre","Portalegrense"],["Guarda","Guardense / egitaniense"],["Vila Real","Vila-realense"],["Ponta Delgada","Pontadelgadense"],
+      ["Angra do Heroísmo","Angrense"],["Póvoa de Varzim","Poveiro"],["Covilhã","Covilhanense"],["Elvas","Elvense"],["Lagos","Lacobrigense"],
+      ["Ponte de Lima","Limiano"],["Loulé","Louletano"],["Olhão","Olhanense"],["Portimão","Portimonense"],["Caldas da Rainha","Caldense"],
+      ["Figueira da Foz","Figueirense"],["Torres Vedras","Torriense"],["Nazaré","Nazareno"],["Barcelos","Barcelense"],
     ],
   },
   {
