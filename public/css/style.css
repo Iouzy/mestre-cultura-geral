@@ -1019,17 +1019,17 @@ button.elemento:disabled { cursor: default; }
 @media (max-width: 560px) { .corpo-quadro { grid-template-columns: 1fr; justify-items: center; } }
 .corpo-svg { width: 100%; max-width: 300px; height: auto; max-height: 64vh; display: block; touch-action: manipulation; }
 .corpo-quadro.so-desenho .corpo-svg { max-height: 60vh; }
-.corpo-svg .contorno * { fill: none; stroke: #4A4A4A; stroke-width: 1; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.corpo-svg .contorno * { fill: #121212; stroke: #5E5E5E; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.corpo-svg .contorno .detalhe { fill: none; stroke: #3A3A3A; stroke-width: .9; }
 .corpo-svg .parte { cursor: pointer; }
-.corpo-svg .parte > :not(.toque):not(.deco) { fill: rgba(0, 0, 0, .001); stroke: var(--giz); stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: fill .3s ease, stroke .3s ease; }
-.corpo-svg .parte .osso-linha { fill: none; vector-effect: none; }
+.corpo-svg .parte > :not(.toque):not(.deco) { fill: rgba(236, 234, 228, .04); stroke: var(--giz); stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: fill .3s ease, stroke .3s ease; }
+.corpo-svg .parte > .osso-linha:not(.toque):not(.deco) { vector-effect: none; }
 .corpo-svg .parte .toque { fill: none; stroke: transparent; stroke-width: 10; stroke-linecap: round; pointer-events: stroke; }
 .corpo-svg .parte .deco { fill: none; stroke: #6B6B6B; stroke-width: .8; vector-effect: non-scaling-stroke; pointer-events: none; }
-@media (hover: hover) { .corpo-svg .parte:hover > :not(.toque):not(.deco) { fill: #262626; } }
+@media (hover: hover) { .corpo-svg .parte:hover > :not(.toque):not(.deco) { fill: #262626; stroke: #FFF; } }
 .corpo-svg .parte.sel > :not(.toque):not(.deco), .corpo-svg .parte.alvo > :not(.toque):not(.deco) { fill: rgba(242, 179, 61, .35); stroke: var(--ouro); }
-.corpo-svg .parte.sel .osso-linha, .corpo-svg .parte.alvo .osso-linha { fill: none; }
 .corpo-svg .parte.errado > :not(.toque):not(.deco) { fill: var(--errado-fundo); stroke: var(--errado); }
-.corpo-svg .parte.errado .osso-linha { fill: none; }
+.corpo-svg .parte > .osso-linha.osso-linha:not(.toque):not(.deco) { fill: none; }
 .corpo-info { padding-top: 12px; min-height: 5rem; }
 .corpo-nome { font-family: var(--serif); font-size: var(--t-lg); margin: 0 0 6px; }
 

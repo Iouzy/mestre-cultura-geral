@@ -129,48 +129,70 @@ const ACONTECIMENTOS_EXTRA = [
 // =====================================================================
 //  Corpo humano (vista de frente, 200 × 460). Desenho esquemático a traço.
 //  Cada parte: [id, nome com artigo, formas SVG, função ou facto].
+//  As partes não se sobrepõem, para que cada toque seja inequívoco.
 // =====================================================================
-const CORPO_CONTORNO = `<ellipse cx="100" cy="40" rx="25" ry="31"/>
-  <path d="M88 70C88 80 86 86 78 90L58 96C47 100 42 108 41 120L37 196C36 212 34 228 31 244L27 258C25 266 29 272 34 268L39 258L46 212C48 198 50 178 52 158L56 128C58 165 60 196 58 222C57 236 57 248 59 262L64 338C66 368 66 392 64 410L60 428C70 433 80 433 85 428L86 410C88 380 92 340 96 296L100 288L104 296C108 340 112 380 114 410L115 428C120 433 130 433 140 428L136 410C134 392 134 368 136 338L141 262C143 248 143 236 142 222C140 196 142 165 144 128L148 158C150 178 152 198 154 212L161 258L166 268C171 272 175 266 173 258L169 244C166 228 164 212 163 196L159 120C158 108 153 100 142 96L122 90C114 86 112 80 112 70"/>`;
+// Curva suave (Catmull-Rom) por uma lista de pontos.
+function curvaSuave(pts) {
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1.map(n => +n.toFixed(1)).join(" ")} ${c2.map(n => +n.toFixed(1)).join(" ")} ${p2[0]} ${p2[1]}`;
+  }
+  return d;
+}
+// Metade esquerda do corpo, do pescoço até ao entrepernas; a direita é o espelho.
+const CORPO_METADE = [[91, 68], [90, 78], [84, 84], [66, 89], [54, 95], [48, 106], [46, 128], [43, 160], [40, 188], [36, 222], [33, 254],
+  [29, 262], [25.5, 271], [25, 277], [28, 278], [31, 273], [30.5, 286], [32, 299], [36, 303], [40, 301], [43, 293], [45, 279], [46, 266], [50, 224], [54, 192], [56, 160], [61, 130], [65, 118],
+  [66, 148], [69, 182], [70, 206], [67, 230], [63, 254], [63, 290], [67, 330], [70, 370], [69, 396], [72, 432], [66, 444], [70, 451],
+  [90, 451], [93, 444], [91, 432], [94, 398], [93, 370], [96, 330], [98, 306], [100, 300]];
+// Cabeça: crânio, orelha, maxilar e queixo (metade esquerda, de cima para baixo).
+const CABECA_METADE = [[100, 9], [89, 11], [81, 19], [78, 31], [78.5, 41], [75.5, 39], [74, 44], [75.5, 51], [79, 54], [81, 61], [87, 68], [94, 72.5], [100, 73.5]];
+const espelho = (metade) => [...metade, ...metade.slice(0, -1).reverse().map(([x, y]) => [200 - x, y])];
+const CORPO_CONTORNO = `<path d="${curvaSuave(espelho(CORPO_METADE))}Z"/>
+  <path d="${curvaSuave(espelho(CABECA_METADE))}Z"/>
+  <path class="detalhe" d="M33 286L33.5 296M37 288L37.5 299M41 286L40.5 295M167 286L166.5 296M163 288L162.5 299M159 286L159.5 295"/>`;
 
 const ORGAOS = [
-  ["cerebro", "o cérebro", `<path d="M80 36C80 20 92 14 102 14C114 14 122 22 121 34C121 42 116 46 108 46L92 46C85 46 80 42 80 36Z"/><path class="deco" d="M88 24C92 28 96 22 100 26C104 30 108 22 112 28M86 34C92 36 96 30 102 34C106 38 112 32 116 36"/>`, "Centro do pensamento, da memória, da linguagem e dos sentidos."],
-  ["cerebelo", "o cerebelo", `<ellipse cx="108" cy="52" rx="9" ry="5"/>`, "Coordena o equilíbrio e o movimento. Fica na parte de trás, por baixo do cérebro."],
-  ["tiroide", "a tiroide", `<path d="M94 80C92 76 96 74 98 78L102 78C104 74 108 76 106 80C106 85 102 86 100 84C98 86 94 85 94 80Z"/>`, "Regula o metabolismo através de hormonas."],
-  ["traqueia", "a traqueia", `<rect x="97.5" y="86" width="5" height="20" rx="2"/>`, "Leva o ar da garganta até aos pulmões."],
-  ["pulmoes", "os pulmões", `<path d="M94 104C80 102 70 112 68 130C66 148 67 164 71 176C80 178 90 175 95 170Z"/><path d="M106 104C120 102 130 112 132 130C134 148 133 164 129 176C122 178 114 176 111 172L112 160C110 150 108 140 106 132Z"/>`, "Fazem as trocas gasosas: o oxigénio entra no sangue e o dióxido de carbono sai."],
-  ["coracao", "o coração", `<path d="M104 132C101 126 110 122 114 128C120 124 128 130 124 140C121 148 114 155 108 162C102 156 98 150 98 144C97 138 100 133 104 132Z"/>`, "Bombeia o sangue pelo corpo; bate cerca de 100 000 vezes por dia."],
-  ["figado", "o fígado", `<path d="M68 180C84 174 110 176 120 182C116 194 104 200 88 204C76 205 69 196 68 180Z"/>`, "O maior órgão interno: trata do metabolismo, desintoxica e produz a bílis."],
-  ["vesicula", "a vesícula biliar", `<ellipse cx="92" cy="205" rx="4" ry="5"/>`, "Guarda a bílis que o fígado produz."],
-  ["estomago", "o estômago", `<path d="M116 186C128 180 138 188 136 202C134 214 122 218 112 212C118 206 120 198 116 192Z"/>`, "Digere os alimentos com ácido e enzimas."],
-  ["baco", "o baço", `<ellipse cx="140" cy="196" rx="4.5" ry="9"/>`, "Filtra o sangue e ajuda a imunidade."],
-  ["pancreas", "o pâncreas", `<path d="M86 214C100 210 118 210 130 214C120 220 100 222 86 219Z"/>`, "Produz insulina e enzimas digestivas."],
-  ["rins", "os rins", `<ellipse cx="77" cy="222" rx="6" ry="10"/><ellipse cx="123" cy="222" rx="6" ry="10"/>`, "Filtram o sangue e produzem a urina."],
-  ["grosso", "o intestino grosso", `<path d="M70 230L130 230Q134 230 134 234L134 266L126 266L126 238L74 238L74 266L66 266L66 234Q66 230 70 230Z"/>`, "Absorve a água e forma as fezes."],
-  ["delgado", "o intestino delgado", `<path d="M78 240L122 240L122 262C110 268 90 268 78 262Z"/><path class="deco" d="M82 246C90 242 96 252 104 246C112 240 116 250 120 248M82 256C90 252 96 262 104 256C110 252 114 258 118 256"/>`, "Absorve os nutrientes dos alimentos; mede cerca de 6 metros."],
-  ["bexiga", "a bexiga", `<path d="M92 274C92 268 108 268 108 274C108 281 104 285 100 285C96 285 92 281 92 274Z"/>`, "Guarda a urina até ser expulsa."],
+  ["cerebro", "o cérebro", `<path d="M82 34C81 20 90 13 100 13C111 13 119 20 118 34C118 41 113 45 106 45L94 45C87 45 82 41 82 34Z"/><path class="deco" d="M88 24C92 28 96 21 100 25C104 29 108 21 112 27M87 34C92 36 96 30 101 34C105 37 110 31 114 35"/>`, "Centro do pensamento, da memória, da linguagem e dos sentidos."],
+  ["cerebelo", "o cerebelo", `<ellipse cx="107" cy="52" rx="8" ry="4.5"/>`, "Coordena o equilíbrio e o movimento. Fica na parte de trás, por baixo do cérebro."],
+  ["tiroide", "a tiroide", `<path d="M93 76C92 71 96 70 98 74L102 74C104 70 108 71 107 76C107 81 103 82 100 80C97 82 93 81 93 76Z"/>`, "Regula o metabolismo através de hormonas."],
+  ["traqueia", "a traqueia", `<rect x="97.5" y="84" width="5" height="18" rx="2"/>`, "Leva o ar da garganta até aos pulmões."],
+  ["pulmoes", "os pulmões", `<path d="M94 106C80 104 71 114 70 132C69 148 70 162 73 172C82 174 90 172 95 168Z"/><path d="M106 106C120 104 129 114 130 132C131 148 130 162 127 172C124 174 121 174 119 172C124 164 126 156 124 148C123 138 118 131 110 131L106 131Z"/>`, "Fazem as trocas gasosas: o oxigénio entra no sangue e o dióxido de carbono sai."],
+  ["coracao", "o coração", `<path d="M103 140C101 134 108 133 111 138C115 134 122 138 120 146C119 153 113 160 106 166C101 161 98 155 98 149C98 144 100 141 103 140Z"/>`, "Bombeia o sangue pelo corpo; bate cerca de 100 000 vezes por dia."],
+  ["figado", "o fígado", `<path d="M71 182C84 176 102 176 112 180C112 186 108 192 100 196C92 200 84 203 78 203C73 200 71 192 71 182Z"/>`, "O maior órgão interno: trata do metabolismo, desintoxica e produz a bílis."],
+  ["vesicula", "a vesícula biliar", `<ellipse cx="91" cy="208" rx="3.5" ry="4.5"/>`, "Guarda a bílis que o fígado produz."],
+  ["estomago", "o estômago", `<path d="M115 180C122 176 126 182 125 191C124 200 118 208 109 209C104 209 102 205 104 202C110 202 115 198 115 192C115 188 113 184 115 180Z"/>`, "Digere os alimentos com ácido e enzimas."],
+  ["baco", "o baço", `<ellipse cx="127" cy="202" rx="2.6" ry="6"/>`, "Filtra o sangue e ajuda a imunidade."],
+  ["pancreas", "o pâncreas", `<path d="M97 217C102 213 109 213 115 215C113 219 108 221 103 221C100 221 97 220 97 217Z"/>`, "Produz insulina e enzimas digestivas."],
+  ["rins", "os rins", `<path d="M78 213C73 213 71 218 71 223C71 229 74 233 78 233C82 233 83 229 81 226C80 224 80 222 81 220C83 217 82 213 78 213Z"/><path d="M122 213C127 213 129 218 129 223C129 229 126 233 122 233C118 233 117 229 119 226C120 224 120 222 119 220C117 217 118 213 122 213Z"/>`, "Filtram o sangue e produzem a urina."],
+  ["grosso", "o intestino grosso", `<path d="M72 237L128 237Q132 237 132 241L132 272L124 272L124 244L76 244L76 272L68 272L68 241Q68 237 72 237Z"/>`, "Absorve a água e forma as fezes."],
+  ["delgado", "o intestino delgado", `<path d="M80 247L120 247L120 267C108 273 92 273 80 267Z"/><path class="deco" d="M84 253C91 249 96 258 103 253C110 248 114 256 117 254M84 262C91 258 96 266 103 262C109 258 113 264 116 262"/>`, "Absorve os nutrientes dos alimentos; mede cerca de 6 metros."],
+  ["bexiga", "a bexiga", `<path d="M93 282C93 277 107 277 107 282C107 288 104 292 100 292C96 292 93 288 93 282Z"/>`, "Guarda a urina até ser expulsa."],
 ];
 
-// Ossos: os traços finos têm uma área de toque maior (classe "toque").
-const linhaOsso = (d, w = 3) => `<path class="osso-linha" d="${d}" style="stroke-width:${w}"/><path class="toque" d="${d}"/>`;
+// Ossos: os traços finos têm uma área de toque maior (classe "toque"),
+// mais estreita quando dois ossos estão lado a lado.
+const linhaOsso = (d, w = 3, toque = 9) => `<path class="osso-linha" d="${d}" style="stroke-width:${w}"/><path class="toque" d="${d}" style="stroke-width:${toque}"/>`;
+const vertebras = (y0, n, passo = 7.6) => Array.from({ length: n }, (_, i) => `<rect x="96.5" y="${+(y0 + i * passo).toFixed(1)}" width="7" height="5" rx="1.5"/>`).join("");
 const OSSOS = [
-  ["cranio", "o crânio", `<path d="M78 38C76 18 90 10 100 10C112 10 124 18 122 38C122 48 118 54 114 58L86 58C82 54 78 48 78 38Z"/><circle class="deco" cx="91" cy="38" r="5"/><circle class="deco" cx="109" cy="38" r="5"/>`, "Protege o cérebro; é formado por vários ossos soldados entre si."],
-  ["mandibula", "a mandíbula", `<path d="M86 58C86 66 92 72 100 72C108 72 114 66 114 58L110 60C108 66 104 68 100 68C96 68 92 66 90 60Z"/>`, "O maxilar inferior: o único osso do crânio que se mexe."],
-  ["clavicula", "as clavículas", linhaOsso("M97 92C88 90 74 92 60 96") + linhaOsso("M103 92C112 90 126 92 140 96"), "Ligam o esterno aos ombros."],
-  ["omoplata", "as omoplatas", `<path d="M62 100L80 104L70 132Z"/><path d="M138 100L120 104L130 132Z"/>`, "Ossos triangulares nas costas, junto aos ombros (vistos por transparência)."],
-  ["esterno", "o esterno", `<path d="M96 100L104 100L103 150L100 156L97 150Z"/>`, "O osso plano no centro do peito, onde se prendem as costelas."],
-  ["costelas", "as costelas", Array.from({ length: 6 }, (_, i) => linhaOsso(`M96 ${108 + i * 8}C84 ${104 + i * 8} 72 ${110 + i * 8} 70 ${124 + i * 8}`, 1.8) + linhaOsso(`M104 ${108 + i * 8}C116 ${104 + i * 8} 128 ${110 + i * 8} 130 ${124 + i * 8}`, 1.8)).join(""), "12 pares que protegem o coração e os pulmões."],
-  ["coluna", "a coluna vertebral", Array.from({ length: 21 }, (_, i) => `<rect x="96" y="${74 + i * 8.4}" width="8" height="6" rx="1.5"/>`).join(""), "33 vértebras que sustentam o corpo e protegem a medula espinal."],
-  ["coccix", "o cóccix", `<path d="M96.5 270L103.5 270L100 280Z"/>`, "O final da coluna vertebral."],
-  ["umero", "o úmero", linhaOsso("M58 102L47 170", 4) + linhaOsso("M142 102L153 170", 4), "O osso do braço, entre o ombro e o cotovelo."],
-  ["radio", "o rádio", linhaOsso("M44 176L35 240") + linhaOsso("M156 176L165 240"), "Um dos ossos do antebraço, do lado do polegar."],
-  ["cubito", "o cúbito", linhaOsso("M50 176L43 240") + linhaOsso("M150 176L157 240"), "O outro osso do antebraço, do lado do dedo mindinho (também se chama ulna)."],
-  ["pelvis", "a bacia", `<path d="M72 246C80 240 92 246 100 250C108 246 120 240 128 246C134 258 128 272 118 276C112 278 104 272 100 268C96 272 88 278 82 276C72 272 66 258 72 246Z"/>`, "Também se chama pélvis: liga a coluna às pernas e protege os órgãos do baixo-ventre."],
-  ["femur", "o fémur", linhaOsso("M82 280L77 360", 5) + linhaOsso("M118 280L123 360", 5), "O osso mais longo e mais forte do corpo, na coxa."],
-  ["rotula", "a rótula", `<circle cx="77" cy="366" r="4.5"/><circle cx="123" cy="366" r="4.5"/>`, "Também se chama patela: protege a frente do joelho."],
-  ["tibia", "a tíbia", linhaOsso("M76 373L73 424", 4) + linhaOsso("M124 373L127 424", 4), "O osso da canela, à frente da perna."],
-  ["peronio", "o perónio", linhaOsso("M84 375L81 422", 2) + linhaOsso("M116 375L119 422", 2), "O osso fino ao lado da tíbia (também se chama fíbula)."],
-  ["calcaneo", "o calcâneo", `<ellipse cx="72" cy="430" rx="6" ry="3.5"/><ellipse cx="128" cy="430" rx="6" ry="3.5"/>`, "O osso do calcanhar."],
+  ["cranio", "o crânio", `<path d="M80 38C79 20 89 12 100 12C111 12 121 20 120 38C120 46 117 52 113 56L87 56C83 52 80 46 80 38Z"/><circle class="deco" cx="92" cy="38" r="5"/><circle class="deco" cx="108" cy="38" r="5"/><path class="deco" d="M98 50L100 46L102 50"/>`, "Protege o cérebro; é formado por vários ossos soldados entre si."],
+  ["mandibula", "a mandíbula", `<path d="M86 59C87 64 92 68 100 68C108 68 113 64 114 59L110 60C108 63 104 65 100 65C96 65 92 63 90 60Z"/>`, "O maxilar inferior: o único osso do crânio que se mexe."],
+  ["clavicula", "as clavículas", linhaOsso("M94 92C86 89 74 90 61 95", 2.6, 7) + linhaOsso("M106 92C114 89 126 90 139 95", 2.6, 7), "Ligam o esterno aos ombros."],
+  ["omoplata", "as omoplatas", `<path d="M61 99L74 101L67 119Z"/><path d="M139 99L126 101L133 119Z"/>`, "Ossos triangulares nas costas, junto aos ombros (vistos por transparência)."],
+  ["esterno", "o esterno", `<path d="M96 98L104 98L103 146L100 152L97 146Z"/>`, "O osso plano no centro do peito, onde se prendem as costelas."],
+  ["costelas", "as costelas", Array.from({ length: 6 }, (_, i) => { const y = 103 + i * 8, fim = 73 - (i > 2 ? i - 2 : 0); return linhaOsso(`M93 ${y}C85 ${y - 3} ${fim + 2} ${y + 2} ${fim} ${y + 14}`, 1.8, 5) + linhaOsso(`M107 ${y}C115 ${y - 3} ${200 - fim - 2} ${y + 2} ${200 - fim} ${y + 14}`, 1.8, 5); }).join(""), "12 pares que protegem o coração e os pulmões."],
+  ["coluna", "a coluna vertebral", vertebras(70, 3) + vertebras(157, 11), "33 vértebras que sustentam o corpo e protegem a medula espinal (no peito ficam escondidas atrás do esterno)."],
+  ["coccix", "o cóccix", `<path d="M97 268L103 268L100 277Z"/>`, "O final da coluna vertebral."],
+  ["umero", "o úmero", linhaOsso("M54 107L48 180", 4, 9) + linhaOsso("M146 107L152 180", 4, 9), "O osso do braço, entre o ombro e o cotovelo."],
+  ["radio", "o rádio", linhaOsso("M44 190L36.5 250", 2.6, 5) + linhaOsso("M156 190L163.5 250", 2.6, 5), "Um dos ossos do antebraço, do lado do polegar."],
+  ["cubito", "o cúbito", linhaOsso("M50 190L42.5 251", 2.6, 5) + linhaOsso("M150 190L157.5 251", 2.6, 5), "O outro osso do antebraço, do lado do dedo mindinho (também se chama ulna)."],
+  ["pelvis", "a bacia", `<path d="M70 246C78 238 90 242 96 250L104 250C110 242 122 238 130 246C136 258 130 274 120 280C112 284 106 276 104 266L96 266C94 276 88 284 80 280C70 274 64 258 70 246Z"/>`, "Também se chama pélvis: liga a coluna às pernas e protege os órgãos do baixo-ventre."],
+  ["femur", "o fémur", linhaOsso("M72 284L80 360", 5, 9) + linhaOsso("M128 284L120 360", 5, 9), "O osso mais longo e mais forte do corpo, na coxa."],
+  ["rotula", "a rótula", `<circle cx="81" cy="368" r="4.5"/><circle cx="119" cy="368" r="4.5"/>`, "Também se chama patela: protege a frente do joelho."],
+  ["tibia", "a tíbia", linhaOsso("M84 377L84 428", 4, 6) + linhaOsso("M116 377L116 428", 4, 6), "O osso da canela, à frente da perna."],
+  ["peronio", "o perónio", linhaOsso("M75 378L77 426", 2, 5) + linhaOsso("M125 378L123 426", 2, 5), "O osso fino ao lado da tíbia (também se chama fíbula)."],
+  ["calcaneo", "o calcâneo", `<ellipse cx="80" cy="438" rx="6" ry="3.5"/><ellipse cx="120" cy="438" rx="6" ry="3.5"/>`, "O osso do calcanhar."],
 ];
 
 // =====================================================================
