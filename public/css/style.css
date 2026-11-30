@@ -1004,3 +1004,22 @@ button.elemento:disabled { cursor: default; }
 .peca-planeta.abanar, .peca-lua.abanar { animation: abanar .4s var(--curva-movimento); border-color: var(--errado); }
 .fantasma { position: fixed; z-index: 50; transform: translate(-50%, -50%); pointer-events: none; opacity: .9; }
 .sistema-svg .rotulo-planeta { fill: var(--grafite); font-family: var(--sans); font-size: 13px; text-anchor: middle; pointer-events: none; }
+
+/* Duelo em direto e modo festa */
+.sala-jogadores { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.sala-jogadores li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--linha); border-radius: var(--r-m); animation: vf-entra .3s var(--curva-saida); }
+.sala-jogadores .ico { color: var(--grafite); }
+.duelo-contagem { min-height: 60vh; display: grid; place-content: center; text-align: center; gap: 8px; }
+.duelo-num { font-family: var(--serif); font-size: 7rem; line-height: 1; margin: 0; color: var(--ouro); animation: vf-entra .4s var(--curva-saida); }
+.opcao.escolhida { border-color: var(--ouro); background: rgba(242, 179, 61, .1); }
+.duelo-quem { margin-top: 16px; min-height: 1.6em; }
+.duelo-revela { color: var(--giz); font-size: var(--t-sm); }
+.duelo-revela .ico { color: var(--ouro); vertical-align: -3px; margin-right: 6px; }
+.festa-nome { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.festa-nome .entrada { flex: 1; }
+.festa-vez { min-height: 55vh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 16px; }
+.festa-vez .titulo { font-size: var(--t-2xl); }
+.festa-placar { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.festa-placar li { display: inline-flex; gap: 10px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--linha-forte); font-size: var(--t-sm); }
+.festa-placar li.atual { border-color: var(--ouro); }
+.festa-placar b { color: var(--ouro); font-variant-numeric: tabular-nums; }

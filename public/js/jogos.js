@@ -72,6 +72,10 @@ const JOGOS = [
 
   { id: "diario", grupo: "amigos", icone: "calendar", nome: "Desafio do dia", desc: "As mesmas 10 perguntas para toda a gente, com placar do dia.",
     href: "#/diario" },
+  { id: "duelo", grupo: "amigos", icone: "zap", nome: "Duelo em direto", desc: "As mesmas perguntas ao mesmo tempo em telemóveis diferentes. Quem acertar primeiro ganha o ponto.",
+    href: "#/duelo" },
+  { id: "festa", grupo: "amigos", icone: "party", nome: "Modo festa", desc: "Um telemóvel passa de mão em mão. Até 6 jogadores, para jantares e viagens.",
+    abrir: () => ecraFesta() },
   { id: "desafiar", grupo: "amigos", icone: "swords", nome: "Desafiar um amigo", desc: "Cria um link com 10 perguntas e vê quem sabe mais.",
     href: "#/desafiar" },
 ];
@@ -1943,4 +1947,409 @@ function iniciarTocaPlaneta() {
     }),
     falha: r => `<li><p class="q">${esc(r.q)}</p><p class="a">${esc(PLANETAS.find(x => x.id === r.id).nome)}</p></li>`,
   });
+}
+
+// =====================================================================
+//  Duelo em direto: as mesmas perguntas ao mesmo tempo, em telemóveis
+//  diferentes. Quem acertar primeiro ganha o ponto. O servidor dá o relógio.
+// =====================================================================
+const CHAVE_DUELOS = "mestre-cg-duelos";
+function chavesDuelo() { try { return JSON.parse(localStorage.getItem(CHAVE_DUELOS)) || {}; } catch (_) { return {}; } }
+function guardarChaveDuelo(id, dados) {
+  const t = chavesDuelo();
+  t[id] = { ...dados, quando: Date.now() };
+  // Só os duelos das últimas 24 horas.
+  for (const k of Object.keys(t)) if (Date.now() - (t[k].quando || 0) > DIA) delete t[k];
+  try { localStorage.setItem(CHAVE_DUELOS, JSON.stringify(t)); } catch (_) {}
+  memoriaDuelos[id] = t[id];
+}
+const memoriaDuelos = {};
+const chaveDuelo = id => chavesDuelo()[id] || memoriaDuelos[id] || null;
+const linkDuelo = id => `${location.origin}${location.pathname}#/duelo/${id}`;
+
+function ecraDuelo(id) {
+  if (id) return abrirDuelo(id);
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], ["Duelo em direto"]])}
+    <h1 class="titulo">Duelo em direto</h1>
+    <p class="sub">Crias uma sala e envias o link. Quando todos tiverem entrado, começas: aparecem as mesmas 10 perguntas a toda a gente ao mesmo tempo. Quem acertar primeiro ganha o ponto. Até 8 pessoas.</p>
+    <form class="formulario largo" id="form" novalidate>
+      <fieldset class="campo">
+        <legend>Tema</legend>
+        <div class="escolhas">
+          <label class="escolha"><input type="radio" name="tema" value="" checked><span>${icone("shuffle")}Tudo misturado</span></label>
+          ${Object.entries(CATEGORIAS).map(([cid, c]) => `<label class="escolha"><input type="radio" name="tema" value="${cid}"><span>${iconeCat(cid)}${esc(c.nome)}</span></label>`).join("")}
+        </div>
+      </fieldset>
+      <div style="max-width:28rem">${campoNomeDesafio()}</div>
+      <p class="erro" id="msg" role="alert"></p>
+      <div class="botoes"><button class="btn principal grande" type="submit">${icone("zap")}Criar a sala</button></div>
+    </form>`, { titulo: "Duelo em direto" });
+  const form = document.getElementById("form");
+  form.onsubmit = ev => {
+    ev.preventDefault();
+    const msg = document.getElementById("msg");
+    const nome = lerNome(msg);
+    if (!nome) return;
+    const cat = new FormData(form).get("tema") || "";
+    const lista = baralhar(cat ? BANCO.filter(p => p.cat === cat) : BANCO).slice(0, 10);
+    submeter(form, msg, async () => {
+      const r = await api("duelo", { method: "POST", body: { nome, perguntas: lista.map(p => ({ id: p.id, opcoes: opcoesPara(p) })) } });
+      guardarChaveDuelo(r.id, { nome: r.nome, chave: r.chave });
+      irPara("duelo/" + r.id);
+    });
+  };
+}
+
+async function abrirDuelo(id) {
+  const nav = navId;
+  render(`<h1 class="titulo">Duelo em direto</h1><p class="sub" role="status" style="margin-top:12px">A ligar…</p>`, { titulo: "Duelo" });
+  let d;
+  try { d = await api("duelo/" + encodeURIComponent(id)); }
+  catch (e) {
+    if (nav !== navId) return;
+    render(`<h1 class="titulo">${e.status === 404 ? "Não encontrámos este duelo" : "Não foi possível abrir o duelo"}</h1>
+      <p class="sub">${e.status === 404 ? "O link pode estar incompleto, ou o duelo já tem mais de um dia." : esc(e.message)}</p>
+      <div class="botoes" style="margin-top:28px"><a class="btn principal grande" href="#/duelo">Criar um duelo</a></div>`, { titulo: "Duelo" });
+    return;
+  }
+  if (nav !== navId) return;
+  const meu = chaveDuelo(id);
+  if (!meu && d.estado === "espera") return entrarNoDuelo(d);
+  if (!meu) return placarDuelo(d, null, d.estado === "fim" ? "Este duelo já acabou." : "Este duelo já começou sem ti.");
+  if (d.estado === "espera") return salaDuelo(d, meu);
+  if (d.estado === "fim") return placarDuelo(d, meu);
+  jogarDuelo(d, meu);
+}
+
+function entrarNoDuelo(d) {
+  render(`
+    <h1 class="titulo"><span translate="no">${esc(d.criador)}</span> desafia-te para um duelo</h1>
+    <p class="sub">${plural(d.total, "pergunta", "perguntas")} ao mesmo tempo para todos. Quem acertar primeiro ganha o ponto.
+      ${d.jogadores.length > 1 ? `Já estão na sala: <span translate="no">${esc(listaPt(d.jogadores))}</span>.` : ""}</p>
+    <form class="formulario" id="form" novalidate>
+      ${campoNomeDesafio()}
+      <p class="erro" id="msg" role="alert"></p>
+      <div class="botoes"><button class="btn principal grande" type="submit">${icone("zap")}Entrar no duelo</button></div>
+    </form>`, { titulo: "Duelo em direto" });
+  const form = document.getElementById("form");
+  form.onsubmit = ev => {
+    ev.preventDefault();
+    const msg = document.getElementById("msg");
+    const nome = lerNome(msg);
+    if (!nome) return;
+    submeter(form, msg, async () => {
+      const r = await api(`duelo/${d.id}/entrar`, { method: "POST", body: { nome } });
+      guardarChaveDuelo(d.id, { nome: r.nome, chave: r.chave });
+      abrirDuelo(d.id);
+    });
+  };
+}
+
+function salaDuelo(d, meu) {
+  const souCriador = meu.nome.toLowerCase() === d.criador.toLowerCase();
+  const j = novoJogo({ nome: "Duelo em direto", duelo: d.id });
+  render(`
+    <h1 class="titulo">Sala de duelo</h1>
+    <p class="sub">${souCriador ? "Envia o link a quem quiseres desafiar. Quando todos estiverem na sala, começa." : `À espera que <span translate="no">${esc(d.criador)}</span> comece o duelo…`}</p>
+    <div class="campo" style="margin-top:24px">
+      <label for="link-duelo">Link do duelo</label>
+      <div class="link-partilha">
+        <input class="entrada" id="link-duelo" readonly value="${esc(linkDuelo(d.id))}">
+        <button class="btn" type="button" id="copiar">${icone("copy")}Copiar link</button>
+      </div>
+    </div>
+    <div class="botoes" style="margin-top:12px">
+      ${navigator.share ? `<button class="btn" type="button" id="partilhar">${icone("share")}Partilhar</button>` : ""}
+      <a class="btn" href="https://wa.me/?text=${encodeURIComponent(`Duelo em direto no ${MARCA}: entra e vê quem sabe mais! ${linkDuelo(d.id)}`)}" target="_blank" rel="noopener">${icone("message")}Enviar por WhatsApp</a>
+    </div>
+    <section class="secao"><h2>Na sala</h2><ul class="sala-jogadores" id="sala-jogadores" aria-live="polite"></ul></section>
+    ${souCriador ? `<p class="erro" id="msg" role="alert"></p><div class="botoes"><button class="btn principal grande" type="button" id="comecar" disabled>${icone("play")}Começar o duelo</button></div>` : ""}`,
+    { titulo: "Sala de duelo" });
+  document.getElementById("copiar").onclick = async ev => {
+    const b = ev.currentTarget;
+    try { await navigator.clipboard.writeText(linkDuelo(d.id)); } catch (_) { document.getElementById("link-duelo").select(); }
+    b.innerHTML = `${icone("check")}Link copiado`;
+  };
+  const pb = document.getElementById("partilhar");
+  if (pb) pb.onclick = () => navigator.share({ title: MARCA, text: "Duelo em direto: entra e vê quem sabe mais!", url: linkDuelo(d.id) }).catch(() => {});
+  const desenhar = dd => {
+    document.getElementById("sala-jogadores").innerHTML = dd.jogadores.map(n => `<li translate="no">${icone("user")}${esc(n)}${n.toLowerCase() === dd.criador.toLowerCase() ? ` <span class="sub pequeno">criou a sala</span>` : ""}${n.toLowerCase() === meu.nome.toLowerCase() ? ` <span class="sub pequeno">(tu)</span>` : ""}</li>`).join("");
+    const b = document.getElementById("comecar");
+    if (b) { b.disabled = dd.jogadores.length < 2; b.title = dd.jogadores.length < 2 ? "À espera de mais alguém" : ""; }
+  };
+  desenhar(d);
+  const b = document.getElementById("comecar");
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`duelo/${d.id}/comecar`, { method: "POST", body: { chave: meu.chave } }); verificar(); }
+    catch (e) { document.getElementById("msg").textContent = e.message; b.disabled = false; }
+  };
+  const verificar = async () => {
+    if (jogo !== j) return;
+    try {
+      const dd = await api("duelo/" + d.id);
+      if (jogo !== j) return;
+      if (dd.estado !== "espera") { sairJogo(); return jogarDuelo(dd, meu); }
+      desenhar(dd);
+    } catch (_) {}
+  };
+  j.timer = setInterval(verificar, 1500);
+}
+
+function jogarDuelo(d, meu) {
+  const perguntas = d.perguntas.map(q => BANCO_POR_ID.get(q.id) && { ...BANCO_POR_ID.get(q.id), opcoesFixas: q.opcoes }).filter(Boolean);
+  const j = novoJogo({ nome: "Duelo em direto", d, meu, perguntas, desvio: d.agora - Date.now(), atual: -1, fase: "", minhas: {}, ultimo: d });
+  const ciclo = d.duracao + d.pausa;
+  const relogio = () => Date.now() + j.desvio;
+  j.terminar = () => { if (confirm("Sair do duelo? Os outros continuam a jogar.")) { sairJogo(); irPara("jogos"); } };
+  const tick = () => {
+    if (jogo !== j) return;
+    const t = relogio() - d.inicio;
+    if (t < 0) return contagem(Math.ceil(-t / 1000));
+    const idx = Math.floor(t / ciclo), dentro = t - idx * ciclo;
+    if (idx >= perguntas.length) { if (!j.acabou) { j.acabou = true; setTimeout(() => terminarDuelo(j), 600); } return; }
+    if (idx !== j.atual) { j.atual = idx; j.fase = ""; perguntaDuelo(j, idx); }
+    if (dentro < d.duracao) {
+      const resta = Math.ceil((d.duracao - dentro) / 1000);
+      const el = document.getElementById("tempo"); if (el) el.textContent = `${resta} s`;
+      const b = document.querySelector(".quiz-barra > i"); if (b) b.style.width = `${(d.duracao - dentro) / d.duracao * 100}%`;
+    } else if (j.fase !== "revelar") { j.fase = "revelar"; revelarDuelo(j, idx); }
+  };
+  const contagem = n => {
+    if (j.fase === `contagem${n}`) return;
+    j.fase = `contagem${n}`;
+    render(`<div class="duelo-contagem"><p class="sub">O duelo vai começar</p><p class="duelo-num">${n}</p>
+      <p class="sub">Contra <span translate="no">${esc(listaPt(d.jogadores.filter(x => x.toLowerCase() !== meu.nome.toLowerCase())))}</span></p></div>`, { titulo: "Duelo", sessao: true, foco: true });
+  };
+  j.timer = setInterval(tick, 200);
+  // Vai buscar as respostas dos outros a cada segundo.
+  const puxar = async () => {
+    if (jogo !== j) return;
+    try { const dd = await api("duelo/" + d.id); if (jogo !== j) return; j.ultimo = dd; j.desvio = dd.agora - Date.now(); mostrarQuemRespondeu(j); } catch (_) {}
+    if (jogo === j) j.espera = setTimeout(puxar, 1000);
+  };
+  puxar();
+  j.aoSair = () => clearTimeout(j.espera);
+  tick();
+}
+function perguntaDuelo(j, idx) {
+  const p = j.perguntas[idx];
+  render(`
+    <div class="quiz-topo">
+      <button class="fechar" type="button" id="sair" aria-label="Sair do duelo" title="Sair do duelo (Esc)">${icone("x")}</button>
+      ${barra(100, "barra quiz-barra")}
+      <span class="contador"><span class="tempo" id="tempo">${Math.round(j.d.duracao / 1000)} s</span> <span class="sub">${fmt(idx + 1)} de ${fmt(j.perguntas.length)}</span></span>
+    </div>
+    <p class="quiz-contexto">${icone("zap")}<span>Duelo: ${placarCurto(j)}</span></p>
+    <div class="pergunta-bloco">
+      <h1 class="pergunta">${esc(p.q)}</h1>
+      <ul class="opcoes">${p.opcoesFixas.map((o, k) => `<li><button class="opcao" type="button" data-k="${k}"><span class="tecla" aria-hidden="true">${k + 1}</span><span>${esc(maiuscula(o))}</span></button></li>`).join("")}</ul>
+      <p class="sub pequeno duelo-quem" id="duelo-quem" aria-live="polite"></p>
+    </div>`, { titulo: "Duelo", sessao: true, foco: true });
+  document.getElementById("sair").onclick = j.terminar;
+  j.tecla = e => { if (/^[1-4]$/.test(e.key)) { const b = main.querySelector(`[data-k="${+e.key - 1}"]`); if (b && !b.disabled) { e.preventDefault(); b.click(); } } };
+  main.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+    if (j.minhas[idx] || j.fase === "revelar") return;
+    const k = +b.dataset.k, certo = p.opcoesFixas[k] === p.a;
+    j.minhas[idx] = { k, certo };
+    main.querySelectorAll("[data-k]").forEach(x => { x.disabled = true; if (x !== b) x.classList.add("apagada"); });
+    b.classList.add("escolhida");
+    document.getElementById("duelo-quem").textContent = "Resposta enviada. À espera dos outros…";
+    try { await api(`duelo/${j.d.id}/responder`, { method: "POST", body: { chave: j.meu.chave, idx, opcao: k, certo } }); }
+    catch (e) { document.getElementById("duelo-quem").textContent = e.status === 409 ? "Chegou tarde: o tempo acabou." : "Não foi possível enviar a resposta."; }
+  });
+  mostrarQuemRespondeu(j);
+}
+function mostrarQuemRespondeu(j) {
+  const el = document.getElementById("duelo-quem");
+  if (!el || j.fase === "revelar" || j.atual < 0) return;
+  const ja = (j.ultimo.respondidas || []).filter(r => r.idx === j.atual && r.nome.toLowerCase() !== j.meu.nome.toLowerCase()).map(r => r.nome);
+  const minha = j.minhas[j.atual];
+  el.textContent = `${minha ? "Resposta enviada. " : ""}${ja.length ? `${listaPt(ja)} já ${ja.length === 1 ? "respondeu" : "responderam"}.` : minha ? "À espera dos outros…" : ""}`;
+}
+// Pontos: em cada pergunta, quem acertar primeiro ganha 1 ponto. Empate desfaz-se pelas certas.
+function pontosDuelo(dd) {
+  const r = {};
+  for (const n of dd.jogadores) r[n.toLowerCase()] = { nome: n, pontos: 0, certas: 0 };
+  const primeiro = {};
+  for (const x of (dd.respostas || []).slice().sort((a, b) => a.t - b.t)) {
+    const q = r[x.nome.toLowerCase()];
+    if (!q || !x.certo) continue;
+    q.certas++;
+    if (!(x.idx in primeiro)) { primeiro[x.idx] = x.nome; q.pontos++; }
+  }
+  return { tabela: Object.values(r).sort((a, b) => b.pontos - a.pontos || b.certas - a.certas), primeiro };
+}
+const placarCurto = j => pontosDuelo(j.ultimo).tabela.map(x => `${x.nome} ${x.pontos}`).join(" · ");
+async function revelarDuelo(j, idx) {
+  const p = j.perguntas[idx];
+  main.querySelectorAll("[data-k]").forEach(x => {
+    x.disabled = true;
+    const o = p.opcoesFixas[+x.dataset.k];
+    if (o === p.a) x.classList.add("certa");
+    else if (j.minhas[idx]?.k === +x.dataset.k) { x.classList.remove("escolhida"); x.classList.add("errada"); }
+  });
+  let dd = j.ultimo;
+  try { dd = await api("duelo/" + j.d.id); if (jogo !== j) return; j.ultimo = dd; } catch (_) {}
+  const { primeiro } = pontosDuelo(dd);
+  const quem = primeiro[idx];
+  const el = document.getElementById("duelo-quem");
+  if (el) el.innerHTML = `<span class="duelo-revela">${quem ? `${icone("zap")}<b translate="no">${esc(quem)}</b> acertou primeiro e ganha o ponto.` : "Ninguém acertou."} A resposta é ${esc(maiuscula(p.a))}.</span>`;
+  const ctx = main.querySelector(".quiz-contexto span");
+  if (ctx) ctx.textContent = `Duelo: ${placarCurto(j)}`;
+}
+async function terminarDuelo(j) {
+  if (jogo !== j) return;
+  let dd = j.ultimo;
+  try { dd = await api("duelo/" + j.d.id); } catch (_) {}
+  const minhasCertas = Object.values(j.minhas).filter(x => x.certo).length;
+  j.certas = minhasCertas; j.feitas = Object.keys(j.minhas).length;
+  if (!j.xpDado && minhasCertas) { j.xpDado = true; ganharXpJogo(minhasCertas * 3, minhasCertas); }
+  const { tabela } = pontosDuelo(dd);
+  if (tabela[0] && tabela[0].nome.toLowerCase() === j.meu.nome.toLowerCase() && tabela.length > 1) marcar("duelos-ganhos", "+1");
+  sairJogo();
+  placarDuelo(dd, j.meu);
+}
+function placarDuelo(dd, meu, aviso = "") {
+  const { tabela } = pontosDuelo(dd);
+  const eu = meu ? meu.nome.toLowerCase() : "";
+  const pos = tabela.findIndex(x => x.nome.toLowerCase() === eu);
+  const titulo = aviso || (pos === 0 ? (tabela[1] && tabela[1].pontos === tabela[0].pontos && tabela[1].certas === tabela[0].certas ? "Empate!" : "Ganhaste o duelo!") : pos > 0 ? `Ficaste em ${pos + 1}.º lugar` : "Resultado do duelo");
+  render(`
+    <div class="resultado">
+      <p class="sub">Duelo em direto de <span translate="no">${esc(dd.criador)}</span></p>
+      <h1 class="titulo" style="margin-top:8px">${esc(titulo)}</h1>
+      ${dd.estado === "fim" || meu ? `<table class="tabela" style="margin-top:28px">
+        <caption>Placar</caption>
+        <thead><tr><th class="pos" scope="col"><span class="so-leitor">Posição</span></th><th scope="col">Nome</th><th class="n" scope="col">Pontos</th><th class="n" scope="col">Certas</th></tr></thead>
+        <tbody>${tabela.map((x, i) => `<tr class="${i < 3 ? "topo3" : ""} ${x.nome.toLowerCase() === eu ? "eu" : ""}"><td class="pos">${i + 1}</td><td translate="no">${esc(x.nome)}</td><td class="n">${fmt(x.pontos)}</td><td class="n">${fmt(x.certas)} de ${fmt(dd.total)}</td></tr>`).join("")}</tbody>
+      </table>
+      <p class="sub pequeno" style="margin-top:8px">Em cada pergunta, quem acerta primeiro ganha o ponto.</p>` : ""}
+      <div class="botoes">
+        <a class="btn principal grande" href="#/duelo">${icone("zap")}Novo duelo</a>
+        <a class="btn grande" href="#/jogos">Outros jogos</a>
+      </div>
+    </div>`, { titulo: "Duelo", sessao: true });
+}
+
+// =====================================================================
+//  Modo festa: um só telemóvel passa de mão em mão. Não conta XP.
+// =====================================================================
+function ecraFesta() {
+  let nomes = (estado.festaNomes || ["", ""]).slice(0, 6);
+  if (nomes.length < 2) nomes = ["", ""];
+  const desenhar = () => {
+    render(`
+      ${migalhas([["Jogos", "#/jogos"], ["Modo festa"]])}
+      <h1 class="titulo">Modo festa</h1>
+      <p class="sub">Para jogar com amigos num só telemóvel: cada um responde à sua pergunta e passa o telemóvel ao seguinte. No fim, vê-se quem ganhou. Não conta para o XP nem para o ranking.</p>
+      <form class="formulario" id="form" novalidate>
+        <fieldset class="campo"><legend>Jogadores</legend>
+          ${nomes.map((n, k) => `<div class="festa-nome"><label class="so-leitor" for="fn-${k}">Jogador ${k + 1}</label>
+            <input class="entrada" id="fn-${k}" maxlength="20" value="${esc(n)}" placeholder="Jogador ${k + 1}" autocomplete="off">
+            ${nomes.length > 2 ? `<button class="fechar" type="button" data-tirar="${k}" aria-label="Tirar o jogador ${k + 1}">${icone("x")}</button>` : ""}</div>`).join("")}
+          ${nomes.length < 6 ? `<button class="botao-texto" type="button" id="mais-jogador">+ Mais um jogador</button>` : ""}
+        </fieldset>
+        <fieldset class="campo"><legend>Rondas</legend>
+          <div class="escolhas">${[3, 5, 10].map(n => `<label class="escolha"><input type="radio" name="rondas" value="${n}" ${n === 5 ? "checked" : ""}><span>${n} perguntas cada</span></label>`).join("")}</div>
+        </fieldset>
+        <fieldset class="campo"><legend>Tema</legend>
+          <div class="escolhas">
+            <label class="escolha"><input type="radio" name="tema" value="" checked><span>${icone("shuffle")}Tudo misturado</span></label>
+            ${Object.entries(CATEGORIAS).map(([cid, c]) => `<label class="escolha"><input type="radio" name="tema" value="${cid}"><span>${iconeCat(cid)}${esc(c.nome)}</span></label>`).join("")}
+          </div>
+        </fieldset>
+        <p class="erro" id="msg" role="alert"></p>
+        <div class="botoes"><button class="btn principal grande" type="submit">${icone("party")}Começar a festa</button></div>
+      </form>`, { titulo: "Modo festa" });
+    const ler = () => { nomes = nomes.map((_, k) => document.getElementById(`fn-${k}`).value.trim()); };
+    main.querySelectorAll("[data-tirar]").forEach(b => b.onclick = () => { ler(); nomes.splice(+b.dataset.tirar, 1); desenhar(); });
+    const mais = document.getElementById("mais-jogador");
+    if (mais) mais.onclick = () => { ler(); nomes.push(""); desenhar(); document.getElementById(`fn-${nomes.length - 1}`).focus(); };
+    document.getElementById("form").onsubmit = ev => {
+      ev.preventDefault();
+      ler();
+      const lista = nomes.map((n, k) => n || `Jogador ${k + 1}`);
+      if (new Set(lista.map(n => n.toLowerCase())).size !== lista.length) { document.getElementById("msg").textContent = "Há nomes repetidos. Muda um deles."; return; }
+      estado.festaNomes = nomes; guardar();
+      const f = new FormData(ev.target);
+      iniciarFesta(lista, +f.get("rondas") || 5, f.get("tema") || "");
+    };
+  };
+  desenhar();
+}
+function iniciarFesta(nomes, rondas, cat) {
+  const pool = baralhar(cat ? BANCO.filter(p => p.cat === cat) : BANCO).slice(0, nomes.length * rondas);
+  const j = novoJogo({ nome: "Modo festa", nomes, rondas, cat, pool, vez: 0, pontos: nomes.map(() => 0), certasDe: nomes.map(() => 0) });
+  j.terminar = () => { if (confirm("Acabar a festa agora?")) fimFesta(); };
+  passarTelemovel();
+}
+function passarTelemovel() {
+  const j = jogo;
+  if (j.vez >= j.pool.length) return fimFesta();
+  const quem = j.nomes[j.vez % j.nomes.length], ronda = Math.floor(j.vez / j.nomes.length) + 1;
+  j.tecla = e => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("pronto")?.click(); } };
+  render(`
+    ${topoJogo({ progresso: j.vez / j.pool.length * 100, contador: `Ronda ${ronda} de ${j.rondas}` })}
+    <div class="festa-vez">
+      <p class="sub">Passa o telemóvel a</p>
+      <h1 class="titulo" translate="no">${esc(quem)}</h1>
+      <div class="botoes"><button class="btn principal grande" type="button" id="pronto">${icone("play")}Sou eu, mostrar a pergunta</button></div>
+      <ul class="festa-placar">${j.nomes.map((n, k) => `<li class="${k === j.vez % j.nomes.length ? "atual" : ""}"><span translate="no">${esc(n)}</span><b>${fmt(j.pontos[k])}</b></li>`).join("")}</ul>
+    </div>`, { titulo: "Modo festa", sessao: true, foco: true });
+  document.getElementById("sair").onclick = j.terminar;
+  document.getElementById("pronto").onclick = perguntaFesta;
+  document.getElementById("pronto").focus();
+}
+function perguntaFesta() {
+  const j = jogo, p = j.pool[j.vez], k0 = j.vez % j.nomes.length;
+  const opcoes = opcoesPara(p);
+  j.tecla = e => {
+    if (/^[1-4]$/.test(e.key)) { const b = main.querySelector(`[data-k="${+e.key - 1}"]`); if (b && !b.disabled) { e.preventDefault(); b.click(); } }
+    else if (e.key === "Enter" && document.getElementById("seguinte")) { e.preventDefault(); document.getElementById("seguinte").click(); }
+  };
+  render(`
+    ${topoJogo({ progresso: j.vez / j.pool.length * 100, contador: `<span translate="no">${esc(j.nomes[k0])}</span>` })}
+    <p class="quiz-contexto">${iconeCat(p.cat)}<span>${esc(nomeCat(p.cat))}</span></p>
+    <div class="pergunta-bloco">
+      <h1 class="pergunta">${esc(p.q)}</h1>
+      ${opcoesTexto(opcoes.map(maiuscula))}
+    </div>
+    <div class="ronda-fb" id="ronda-fb" aria-live="polite"></div>`, { titulo: "Modo festa", sessao: true, foco: true });
+  document.getElementById("sair").onclick = j.terminar;
+  main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+    const k = +b.dataset.k, certo = opcoes[k] === p.a;
+    main.querySelectorAll("[data-k]").forEach((x, i) => { x.disabled = true; x.classList.add(opcoes[i] === p.a ? "certa" : i === k ? "errada" : "apagada"); });
+    if (certo) { j.pontos[k0]++; j.certasDe[k0]++; }
+    const fb = document.getElementById("ronda-fb");
+    fb.innerHTML = `<p class="estado ${certo ? "ok" : "ko"}">${icone(certo ? "circle-check" : "circle-x")}<span>${certo ? "Certo!" : `Errado. A resposta é ${esc(maiuscula(p.a))}.`}</span></p>
+      ${p.e ? `<p class="porque" style="margin-top:8px">${esc(p.e)}</p>` : ""}
+      <div class="botoes"><button class="btn principal grande" type="button" id="seguinte">${j.vez + 1 >= j.pool.length ? "Ver quem ganhou" : "Passar ao seguinte"}</button></div>`;
+    document.getElementById("seguinte").onclick = () => { j.vez++; passarTelemovel(); };
+    document.getElementById("seguinte").focus({ preventScroll: true });
+  });
+}
+function fimFesta() {
+  const j = jogo;
+  if (!j) return;
+  const tabela = j.nomes.map((n, k) => ({ nome: n, pontos: j.pontos[k] })).sort((a, b) => b.pontos - a.pontos);
+  const empate = tabela[1] && tabela[1].pontos === tabela[0].pontos;
+  const nomes = j.nomes, rondas = j.rondas, cat = j.cat;
+  sairJogo();
+  render(`
+    <div class="resultado">
+      <p class="sub">Modo festa</p>
+      <h1 class="titulo" style="margin-top:8px">${empate ? "Empate!" : `Ganhou <span translate="no">${esc(tabela[0].nome)}</span>!`}</h1>
+      <table class="tabela" style="margin-top:28px">
+        <caption>Placar</caption>
+        <thead><tr><th class="pos" scope="col"><span class="so-leitor">Posição</span></th><th scope="col">Nome</th><th class="n" scope="col">Certas</th></tr></thead>
+        <tbody>${tabela.map((x, i) => `<tr class="${i < 3 ? "topo3" : ""}"><td class="pos">${i + 1}</td><td translate="no">${esc(x.nome)}</td><td class="n">${fmt(x.pontos)} de ${fmt(rondas)}</td></tr>`).join("")}</tbody>
+      </table>
+      <div class="botoes">
+        <button class="btn principal grande" type="button" id="denovo">${icone("rotate")}Jogar outra vez</button>
+        <a class="btn grande" href="#/jogos">Outros jogos</a>
+      </div>
+    </div>`, { titulo: "Modo festa", sessao: true });
+  document.getElementById("denovo").onclick = () => iniciarFesta(nomes, rondas, cat);
 }

@@ -238,7 +238,7 @@ function marcarNav(r) {
   for (const [id, nome] of [["nav-jogos", "jogos"], ["nav-conquistas", "conquistas"], ["nav-estatisticas", "estatisticas"], ["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
     const a = document.getElementById(id);
     if (!a) continue;
-    if (r === nome || (nome === "jogos" && r === "jogo")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (r === nome || (nome === "jogos" && ["jogo", "duelo", "diario"].includes(r))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
 }
 
@@ -419,6 +419,7 @@ function rota() {
     case "jogos": return ecraJogos(a);
     case "jogo": return abrirJogo(a, partesRota().slice(2));
     case "diario": return abrirDesafioDoDia();
+    case "duelo": return ecraDuelo(a);
     case "conta":
       if (conta) return ecraMinhaConta();
       if (a === "recuperar") return ecraRecuperar();
