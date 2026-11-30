@@ -1705,7 +1705,7 @@ function iniciarDeAaB() {
 const PARTES_CORPO = { orgaos: ORGAOS, ossos: OSSOS };
 function svgCorpo(tipo) {
   const partes = PARTES_CORPO[tipo];
-  return `<svg class="corpo-svg ${tipo}" viewBox="0 0 200 460" role="img" aria-label="Corpo humano, ${tipo === "orgaos" ? "órgãos" : "esqueleto"}">
+  return `<svg class="corpo-svg ${tipo}" viewBox="0 0 200 525" role="img" aria-label="Corpo humano, ${tipo === "orgaos" ? "órgãos" : "esqueleto"}">
     <g class="contorno">${CORPO_CONTORNO}</g>
     ${partes.map(([id, nome, formas]) => `<g class="parte" data-id="${id}"><title>${esc(maiuscula(nome.replace(/^(o|a|os|as) /, "")))}</title>${formas}</g>`).join("")}
   </svg>`;

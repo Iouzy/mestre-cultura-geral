@@ -127,7 +127,7 @@ const ACONTECIMENTOS_EXTRA = [
 ];
 
 // =====================================================================
-//  Corpo humano (vista de frente, 200 × 460). Desenho esquemático a traço.
+//  Corpo humano (vista de frente, 200 × 525). Desenho esquemático a traço.
 //  Cada parte: [id, nome com artigo, formas SVG, função ou facto].
 //  As partes não se sobrepõem, para que cada toque seja inequívoco.
 // =====================================================================
@@ -143,19 +143,18 @@ function curvaSuave(pts) {
 }
 // Metade esquerda do corpo, do pescoço até ao entrepernas; a direita é o espelho.
 // Proporções clássicas (à maneira do Homem Vitruviano) e músculos marcados.
-const CORPO_METADE = [[91, 67], [90.5, 76], [86, 82], [76, 86], [64, 89], [54, 93], [48.5, 101], [46, 112], [45.5, 124], [46.3, 134],
-  [45, 150], [43, 168], [41.5, 186], [40, 200], [37, 222], [33.5, 252],
-  [29, 262], [25.5, 271], [25, 277], [28, 278], [31, 273], [30.5, 286], [32, 299], [36, 303], [40, 301], [43, 293], [45, 279], [46, 266],
-  [47, 254], [49.5, 228], [52.5, 206], [53.5, 190], [55, 170], [57.5, 148], [61, 128], [65, 118],
-  [65.5, 132], [67, 160], [70, 190], [70.5, 206], [68.5, 222], [64.5, 242], [62.5, 262], [63, 290], [65.5, 318], [68.5, 346], [70.5, 364],
-  [69.5, 378], [67.5, 394], [69.5, 412], [72.5, 430], [72, 437], [67, 444], [68, 450.5], [90, 451], [93, 446], [91.5, 436], [91, 428],
-  [93, 404], [94.5, 386], [93, 372], [94.5, 356], [96, 330], [98, 310], [100, 303]];
+const CORPO_METADE = [[91, 67], [90.5, 76], [86, 82], [76, 86], [64, 89], [54, 93], [48.5, 101], [46, 112], [45.5, 124], [46.3, 134], [45, 155],
+  [43, 177.5], [41.5, 200], [40, 217.5], [37, 245], [33.5, 282.5], [29, 295], [25.5, 306.2], [25, 313.8], [28, 315], [31, 308.8], [30.5, 325],
+  [32, 341.2], [36, 346.2], [40, 343.8], [43, 333.8], [45, 316.2], [46, 300], [47, 285], [49.5, 252.5], [52.5, 225], [53.5, 205], [55, 180],
+  [57.5, 152.5], [61, 128], [65, 118], [65.5, 132], [67, 160], [70, 190], [70.5, 206], [68.5, 222], [64.5, 242], [62.5, 262], [63, 290],
+  [65.5, 325.1], [68.5, 366.2], [70.5, 392.7], [69.5, 413.2], [67.5, 436.8], [69.5, 463.2], [72.5, 489.7], [72, 500.0], [67, 510.3], [68, 519.8], [90, 520.6],
+  [93, 513.2], [91.5, 498.5], [91, 486.8], [93, 451.5], [94.5, 425.0], [93, 404.4], [94.5, 380.9], [96, 342.7], [98, 313.3], [100, 303]];
 // Cabeça: crânio, orelha, maxilar e queixo (metade esquerda, de cima para baixo).
 const CABECA_METADE = [[100, 9], [89, 11], [81, 19], [78, 31], [78.5, 41], [75.5, 39], [74, 44], [75.5, 51], [79, 54], [81, 61], [87, 68], [94, 72.5], [100, 73.5]];
 const espelho = (metade) => [...metade, ...metade.slice(0, -1).reverse().map(([x, y]) => [200 - x, y])];
 const CORPO_CONTORNO = `<path d="${curvaSuave(espelho(CORPO_METADE))}Z"/>
   <path d="${curvaSuave(espelho(CABECA_METADE))}Z"/>
-  <path class="detalhe" d="M33 286L33.5 296M37 288L37.5 299M41 286L40.5 295M167 286L166.5 296M163 288L162.5 299M159 286L159.5 295"/>`;
+  <path class="detalhe" d="M33 325L33.5 337.5M37 327.5L37.5 341.2M41 325L40.5 336.2M167 325L166.5 337.5M163 327.5L162.5 341.2M159 325L159.5 336.2"/>`;
 
 const ORGAOS = [
   ["cerebro", "o cérebro", `<path d="M82 34C81 20 90 13 100 13C111 13 119 20 118 34C118 41 113 45 106 45L94 45C87 45 82 41 82 34Z"/><path class="deco" d="M88 24C92 28 96 21 100 25C104 29 108 21 112 27M87 34C92 36 96 30 101 34C105 37 110 31 114 35"/>`, "Centro do pensamento, da memória, da linguagem e dos sentidos."],
@@ -188,15 +187,15 @@ const OSSOS = [
   ["costelas", "as costelas", Array.from({ length: 6 }, (_, i) => { const y = 103 + i * 8, fim = 73 - (i > 2 ? i - 2 : 0); return linhaOsso(`M93 ${y}C85 ${y - 3} ${fim + 2} ${y + 2} ${fim} ${y + 14}`, 1.8, 5) + linhaOsso(`M107 ${y}C115 ${y - 3} ${200 - fim - 2} ${y + 2} ${200 - fim} ${y + 14}`, 1.8, 5); }).join(""), "12 pares que protegem o coração e os pulmões."],
   ["coluna", "a coluna vertebral", vertebras(70, 3) + vertebras(157, 11), "33 vértebras que sustentam o corpo e protegem a medula espinal (no peito ficam escondidas atrás do esterno)."],
   ["coccix", "o cóccix", `<path d="M97 268L103 268L100 277Z"/>`, "O final da coluna vertebral."],
-  ["umero", "o úmero", linhaOsso("M54 107L48 180", 4, 9) + linhaOsso("M146 107L152 180", 4, 9), "O osso do braço, entre o ombro e o cotovelo."],
-  ["radio", "o rádio", linhaOsso("M44 190L36.5 250", 2.6, 5) + linhaOsso("M156 190L163.5 250", 2.6, 5), "Um dos ossos do antebraço, do lado do polegar."],
-  ["cubito", "o cúbito", linhaOsso("M50 190L42.5 251", 2.6, 5) + linhaOsso("M150 190L157.5 251", 2.6, 5), "O outro osso do antebraço, do lado do dedo mindinho (também se chama ulna)."],
+  ["umero", "o úmero", linhaOsso("M54 107L48 192.5", 4, 9) + linhaOsso("M146 107L152 192.5", 4, 9), "O osso do braço, entre o ombro e o cotovelo."],
+  ["radio", "o rádio", linhaOsso("M44 205L36.5 280", 2.6, 5) + linhaOsso("M156 205L163.5 280", 2.6, 5), "Um dos ossos do antebraço, do lado do polegar."],
+  ["cubito", "o cúbito", linhaOsso("M50 205L42.5 281.2", 2.6, 5) + linhaOsso("M150 205L157.5 281.2", 2.6, 5), "O outro osso do antebraço, do lado do dedo mindinho (também se chama ulna)."],
   ["pelvis", "a bacia", `<path d="M70 246C78 238 90 242 96 250L104 250C110 242 122 238 130 246C136 258 130 274 120 280C112 284 106 276 104 266L96 266C94 276 88 284 80 280C70 274 64 258 70 246Z"/>`, "Também se chama pélvis: liga a coluna às pernas e protege os órgãos do baixo-ventre."],
-  ["femur", "o fémur", linhaOsso("M72 284L80 360", 5, 9) + linhaOsso("M128 284L120 360", 5, 9), "O osso mais longo e mais forte do corpo, na coxa."],
-  ["rotula", "a rótula", `<circle cx="81" cy="368" r="4.5"/><circle cx="119" cy="368" r="4.5"/>`, "Também se chama patela: protege a frente do joelho."],
-  ["tibia", "a tíbia", linhaOsso("M84 377L84 428", 4, 6) + linhaOsso("M116 377L116 428", 4, 6), "O osso da canela, à frente da perna."],
-  ["peronio", "o perónio", linhaOsso("M75 378L77 426", 2, 5) + linhaOsso("M125 378L123 426", 2, 5), "O osso fino ao lado da tíbia (também se chama fíbula)."],
-  ["calcaneo", "o calcâneo", `<ellipse cx="80" cy="438" rx="6" ry="3.5"/><ellipse cx="120" cy="438" rx="6" ry="3.5"/>`, "O osso do calcanhar."],
+  ["femur", "o fémur", linhaOsso("M72 284L80 386.8", 5, 9) + linhaOsso("M128 284L120 386.8", 5, 9), "O osso mais longo e mais forte do corpo, na coxa."],
+  ["rotula", "a rótula", `<circle cx="81" cy="398.6" r="4.5"/><circle cx="119" cy="398.6" r="4.5"/>`, "Também se chama patela: protege a frente do joelho."],
+  ["tibia", "a tíbia", linhaOsso("M84 411.8L84 486.8", 4, 6) + linhaOsso("M116 411.8L116 486.8", 4, 6), "O osso da canela, à frente da perna."],
+  ["peronio", "o perónio", linhaOsso("M75 413.2L77 483.8", 2, 5) + linhaOsso("M125 413.2L123 483.8", 2, 5), "O osso fino ao lado da tíbia (também se chama fíbula)."],
+  ["calcaneo", "o calcâneo", `<ellipse cx="80" cy="501.4" rx="6" ry="3.5"/><ellipse cx="120" cy="501.4" rx="6" ry="3.5"/>`, "O osso do calcanhar."],
 ];
 
 // =====================================================================
