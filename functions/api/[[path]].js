@@ -23,6 +23,10 @@
 //   POST /api/duelo/:id/comecar       { chave }                     → { ok }
 //   POST /api/duelo/:id/responder     { chave, idx, opcao, certo }  → { ok, t }
 //   GET  /api/duelo/:id                                             → { estado, agora, inicio, perguntas?, jogadores, respostas }
+//   GET  /api/admin/estatisticas      (Bearer, conta em ADMINS)     → { semana, utilizadores: [...] }
+//
+// Estatísticas do site: a variável ADMINS (Settings → Variables no Cloudflare Pages) tem os nomes das
+// contas que podem ver o que cada pessoa joga, separados por vírgulas (ex.: "Louzy, Bibi").
 
 const SESSAO_DIAS = 90;
 const MAX_ESTADO_BYTES = 400_000;
@@ -69,6 +73,7 @@ const MIGRACOES = [
   `ALTER TABLE users ADD COLUMN recup_salt TEXT`,
   `ALTER TABLE users ADD COLUMN email TEXT`,
   `ALTER TABLE users ADD COLUMN mapa_nomes INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE users ADD COLUMN stats TEXT`,
 ];
 
 let schemaPronto = false;
@@ -171,6 +176,34 @@ function resumo(estado) {
   return { xp, dominadas, respostas, mapaNomes, streak, ultimoDia };
 }
 
+// Resumo pequeno do que a pessoa faz no site (para as estatísticas do admin), guardado na coluna
+// `stats` para não ser preciso ler o progresso inteiro de cada conta.
+const num = (v, max = 1e9) => Math.max(0, Math.min(Math.floor(Number(v) || 0), max));
+const CHAVE_OK = /^[a-z0-9-]{1,30}$/;
+function estatisticasDe(estado) {
+  const uso = {};
+  for (const [m, v] of Object.entries(estado?.uso && typeof estado.uso === "object" ? estado.uso : {}).slice(0, 80)) {
+    if (!CHAVE_OK.test(m) || !v || typeof v !== "object") continue;
+    uso[m] = { v: num(v.v), r: num(v.r), c: num(v.c), xp: num(v.xp), ms: num(v.ms, 1e12),
+               u: typeof v.u === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.u) ? v.u : null };
+  }
+  const areas = {};
+  for (const [a, v] of Object.entries(estado?.areas && typeof estado.areas === "object" ? estado.areas : {}).slice(0, 40)) {
+    if (!CHAVE_OK.test(a) || !v || typeof v !== "object") continue;
+    areas[a] = { r: num(v.r), c: num(v.c), d: num(v.d) };
+  }
+  const dias = {};
+  const chavesDias = Object.keys(estado?.dias && typeof estado.dias === "object" ? estado.dias : {})
+    .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-180);
+  for (const d of chavesDias) { const v = estado.dias[d] || {}; dias[d] = { r: num(v.r), c: num(v.c), xp: num(v.xp) }; }
+  const conquistas = estado?.conquistas && typeof estado.conquistas === "object" ? Object.keys(estado.conquistas).length : 0;
+  const licoes = estado?.licoes && typeof estado.licoes === "object" ? Object.keys(estado.licoes).length : 0;
+  return JSON.stringify({ uso, areas, dias, conquistas, licoes, melhor: num(estado?.melhor, 10000) });
+}
+
+const ehAdmin = (env, u) => !!u && String(env.ADMINS || "").split(",").map(n => n.trim().toLowerCase()).filter(Boolean)
+  .includes(String(u.nome).toLowerCase());
+
 // Email opcional: guardado em minúsculas; "" ou ausente → null.
 const normalizarEmail = e => (typeof e === "string" ? e.trim().toLowerCase() : "") || null;
 const emailValido = e => e === null || (e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
@@ -269,7 +302,7 @@ export async function onRequest({ request, env, params }) {
     if (partes[0] === "conta") {
       const u = await utilizadorDoPedido(request, db);
       if (!u) return erro("Sessão inválida. Entra outra vez.", 401);
-      if (partes.length === 1 && m === "GET") return json({ nome: u.nome, email: u.email || null, tem_codigo: !!u.recup_hash });
+      if (partes.length === 1 && m === "GET") return json({ nome: u.nome, email: u.email || null, tem_codigo: !!u.recup_hash, admin: ehAdmin(env, u) });
       const body = await lerJson(request);
       if (partes[1] === "password" && m === "POST") {
         if (!igual(await hashPassword(String(body?.atual || ""), u.pass_salt), u.pass_hash)) return erro("A palavra-passe atual está errada.", 401);
@@ -314,10 +347,39 @@ export async function onRequest({ request, env, params }) {
 
         await db.prepare(
           `UPDATE users SET estado = ?, xp = ?, dominadas = ?, respostas = ?, mapa_nomes = ?, streak = ?, ultimo_dia = ?,
-                            xp_semana = ?, semana = ?, atualizado = ? WHERE id = ?`
-        ).bind(texto, r.xp, r.dominadas, r.respostas, r.mapaNomes, r.streak, r.ultimoDia, xpSemana, sem, Date.now(), u.id).run();
+                            xp_semana = ?, semana = ?, stats = ?, atualizado = ? WHERE id = ?`
+        ).bind(texto, r.xp, r.dominadas, r.respostas, r.mapaNomes, r.streak, r.ultimoDia, xpSemana, sem, estatisticasDe(estado), Date.now(), u.id).run();
         return json({ ok: true, ...r, xp_semana: xpSemana });
       }
+    }
+
+    // ----- Estatísticas do site (só para as contas em ADMINS) -----
+    if (rota === "admin/estatisticas" && m === "GET") {
+      const u = await utilizadorDoPedido(request, db);
+      if (!u) return erro("Sessão inválida. Entra outra vez.", 401);
+      if (!ehAdmin(env, u)) return erro("Esta página é só para quem gere o site.", 403);
+      // Contas que ainda não gravaram desde que há estatísticas: calcula-se a partir do progresso (aos poucos).
+      const { results: faltam } = await db.prepare("SELECT id, estado FROM users WHERE stats IS NULL LIMIT 40").all();
+      if (faltam.length) {
+        await db.batch(faltam.map(x => {
+          let est = {};
+          try { est = JSON.parse(x.estado || "{}"); } catch (_) {}
+          return db.prepare("UPDATE users SET stats = ? WHERE id = ?").bind(estatisticasDe(est), x.id);
+        }));
+      }
+      const sem = semanaAtual();
+      const { results } = await db.prepare(
+        `SELECT nome, xp, dominadas, respostas, mapa_nomes, streak, ultimo_dia, criado_em, atualizado, stats,
+                CASE WHEN semana = ? THEN xp_semana ELSE 0 END AS xp_semana
+         FROM users ORDER BY atualizado DESC LIMIT 2000`
+      ).bind(sem).all();
+      return json({ semana: sem, agora: Date.now(), por_calcular: Math.max(0, faltam.length === 40 ? 1 : 0),
+        utilizadores: results.map(x => {
+          let st = null;
+          try { st = x.stats ? JSON.parse(x.stats) : null; } catch (_) {}
+          const { stats, ...resto } = x;
+          return { ...resto, stats: st };
+        }) });
     }
 
     // ----- Ranking -----
