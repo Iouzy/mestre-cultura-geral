@@ -180,7 +180,7 @@ function desenharMisterio({ foco = false, dica = "" } = {}) {
     <h1 class="pergunta">Que país é?</h1>
     <p class="sub">Escreve um país. Dizemos a que distância fica da capital do país mistério e para que lado tens de ir.</p>
     ${av.length ? `<ol class="tentativas" aria-label="As tuas tentativas">${av.map(linhaTentativa).join("")}</ol>` : ""}
-    <p class="sub pequeno" id="dica-ronda">${esc(pista)}</p>
+    <p class="sub pequeno" id="dica-ronda">${esc(dica ? `${dica} ${pista}` : pista)}</p>
     <div class="escrever">
       <label class="so-leitor" for="resposta">Nome do país</label>
       <input class="entrada" id="resposta" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Escreve um país…">
@@ -192,7 +192,7 @@ function desenharMisterio({ foco = false, dica = "" } = {}) {
   document.getElementById("sair").onclick = () => j.terminar();
   const entrada = document.getElementById("resposta");
   if (!foco) entrada.focus({ preventScroll: true });
-  if (dica) dicaRonda(dica);
+  if (dica) anunciar(dica);
   const tentar = () => {
     if (jogo !== j) return;
     const v = entrada.value.trim();
@@ -363,7 +363,7 @@ function tabelaGrelha(g, { sel = -1, fim = false } = {}) {
   </table>`;
 }
 
-function desenharGrelha({ foco = false, dica = "" } = {}) {
+function desenharGrelha({ foco = false, dica = "", erro = false } = {}) {
   const j = jogo, g = j.g;
   const cheias = g.casas.filter(Boolean).length;
   const ls = g.linhas.map(catGrelha), cs = g.colunas.map(catGrelha);
@@ -375,7 +375,7 @@ function desenharGrelha({ foco = false, dica = "" } = {}) {
     <h1 class="pergunta">Um país para cada casa</h1>
     <p class="sub">Toca numa casa e escreve um país que cumpra a regra da linha e a da coluna. Cada país só entra uma vez.</p>
     ${tabelaGrelha(g, { sel })}
-    <p class="sub pequeno" id="dica-ronda">${esc(dica || pedido)}</p>
+    <p class="sub pequeno${erro ? " aviso-texto" : ""}" id="dica-ronda">${esc(dica || pedido)}</p>
     <div class="escrever">
       <label class="so-leitor" for="resposta">Nome do país</label>
       <input class="entrada" id="resposta" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Escreve um país…">
@@ -414,7 +414,7 @@ function desenharGrelha({ foco = false, dica = "" } = {}) {
     g.n = g.casas.filter(Boolean).length + g.erros;
     if (j.reg) guardar();
     if (g.casas.every(Boolean) || g.erros >= ERROS_GRELHA) return acabarGrelha();
-    desenharGrelha({ dica: falhas.length ? `${nomePais(c)} ${listaPt(falhas)}. Perdeste uma vida.` : `${nomePais(c)} está certo.` });
+    desenharGrelha({ erro: !!falhas.length, dica: falhas.length ? `${nomePais(c)} ${listaPt(falhas)}. Perdeste uma vida.` : `${nomePais(c)} está certo.` });
   };
   entrada.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); por(); } });
   document.getElementById("por").onclick = por;

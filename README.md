@@ -31,12 +31,18 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
   - Dados: [Natural Earth](https://www.naturalearthdata.com/) (domínio público), CAOP da DGT para os concelhos do continente, geoBoundaries (CC BY 4.0) para a Madeira e os Açores. Gerados por `ferramentas/gerar-mapa.mjs` e `ferramentas/gerar-paises.mjs`; cada país só é descarregado quando se abre.
 
 ## Jogos (`#/jogos`)
-Separador **Jogos** no menu, com filtros por grupo; cada área mostra os seus jogos e o início mostra três em destaque (mudam todos os dias) e o **Desafio do dia**.
-- **Contra o relógio:** Relâmpago, Sobrevivência (3 vidas), Verdadeiro ou falso (60 s, desliza o cartão), Escada (15 degraus, patamares seguros e 50/50), Mistura.
-- **Mapas e bandeiras:** Mapa do mundo, Onde fica?, Silhuetas, Bandeira a aparecer, Bandeira certa, Bandeiras, Capitais no mapa, Pin no mapa, Vizinhos, De A a B, Distâncias.
+Separador **Jogos** no menu, com filtros por grupo; cada área mostra os seus jogos e o início mostra os três **jogos de todos os dias** e três sugestões (mudam todos os dias).
+Os jogos parecidos estão juntos num só cartão (`hub` em `JOGOS`, abre em `#/jogo/<id>`), para a página não ter 30 entradas.
+- **Todos os dias** (iguais para toda a gente, com resultado para partilhar e dias seguidos; `js/jogos-dia.js`):
+  - **Desafio do dia:** 10 perguntas com placar.
+  - **País mistério** (`#/jogo/pais-misterio`): 6 tentativas; cada uma diz a distância entre capitais, a direção (seta) e a proximidade, e pinta o mapa. Pistas à 3.ª e à 5.ª tentativa.
+  - **Grelha do dia** (`#/jogo/grelha`): 3×3 regras (continente, UE, vizinho de… × letra, população, área, fronteiras…); um país diferente em cada casa, 3 erros.
+  - O país e a grelha saem de um gerador com a data como semente, sem servidor. O progresso do dia fica em `estado.jogosDia` (vai para a nuvem). Depois do jogo do dia há treinos à vontade.
+- **Perguntas:** Contra o relógio (Relâmpago, Sobrevivência com 3 vidas, Verdadeiro ou falso, Escada com patamares e 50/50) e Mistura.
+- **Mapas e bandeiras:** Mapa do mundo, Países no mapa (Onde fica?, Capitais no mapa, Pin no mapa), Fronteiras (Vizinhos, De A a B), Silhuetas, Bandeiras (a aparecer, a certa, do mundo), Distâncias.
 - **Ciências e corpo:** Tabela periódica (escrever os 118, onde está?, símbolos), Corpo humano (órgãos e ossos), Sistema solar (órbitas, luas, toca no planeta).
-- **Pensar:** Mais ou menos, Ordenar, Liga os pares, Pistas, Linha do tempo, Quadros ao pormenor, Escreve todos (14 listas).
-- **Com amigos:** Desafio do dia, Duelo em direto (até 8 pessoas, cada uma no seu telemóvel), Modo festa (um telemóvel passa de mão em mão), Desafiar um amigo.
+- **Pensar:** Mais ou menos, Ordenar, Liga os pares (tudo, ou só Portugal: gentílicos, cognomes, monumentos, comida, rios), Pistas (país, ou **Concelho mistério**: 65 concelhos com silhueta, distrito, gentílico e mapa), Linha do tempo, Quadros ao pormenor, Escreve todos (14 listas).
+- **Com amigos:** Duelo em direto (até 8 pessoas, cada uma no seu telemóvel), Modo festa (um telemóvel passa de mão em mão), Desafiar um amigo.
 
 XP dos jogos: cada certa dá 5 a 12 XP (as perguntas normais dão 12 a 22). Nos jogos de listas fixas (mapa, Escreve todos, tabela periódica) cada nome dá 2 XP e só uma vez por semana. O Modo festa não dá XP.
 

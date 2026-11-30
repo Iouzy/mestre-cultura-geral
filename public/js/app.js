@@ -75,8 +75,9 @@ let silencioso = true;     // no primeiro desenho não se mexe no foco
 let ecraDeRota = true;     // false durante quiz, lição, cartões e resultados
 let navId = 0;             // muda a cada navegação (para ignorar respostas antigas da rede)
 
-function render(html, { titulo: t = "", sessao: emSessao = false, foco = false } = {}) {
+function render(html, { titulo: t = "", sessao: emSessao = false, foco = false, largo = false } = {}) {
   main.innerHTML = html;
+  main.classList.toggle("largo", largo);
   main.style.paddingBottom = "";
   document.body.classList.toggle("modo-foco", foco);
   ecraDeRota = !emSessao;
@@ -536,6 +537,8 @@ function ecraInicio() {
   const f = factoDoDia();
   const prox = proximaLicao();
   render(`
+    <div class="inicio">
+    <div class="inicio-principal">
     <section class="arranque" aria-labelledby="h-inicio">
       <h1 class="titulo" id="h-inicio">Treina a tua cultura geral</h1>
       <div class="resumo">
@@ -551,7 +554,21 @@ function ecraInicio() {
       </div>
     </section>
 
-    <section class="secao" aria-labelledby="h-dia">
+    <section class="secao areas-secao" aria-labelledby="h-areas">
+      <h2 id="h-areas">Escolhe uma área</h2>
+      <ul class="indice">
+        ${Object.entries(CATEGORIAS).map(([id, c]) => {
+          const p = progressoCat(id);
+          return `<li><a href="#/area/${id}"><span class="mini-gravura">${gravura(id)}</span><span class="nome">${iconeCat(id)}${esc(c.nome)}</span>
+            <span class="info">${fmt(p.dominadas)} de ${fmt(p.total)}<span class="so-leitor"> dominadas</span>${p.devidas ? `, ${fmt(p.devidas)} para rever` : ""}</span>
+            ${barra(p.pct)}</a></li>`;
+        }).join("")}
+      </ul>
+    </section>
+    </div>
+
+    <aside class="inicio-lado" aria-label="Hoje">
+    <section class="dia-secao" aria-labelledby="h-dia">
       <h2 id="h-dia">Todos os dias</h2>
       <div class="cartoes-dia">${cartoesDoDia()}</div>
     </section>
@@ -573,20 +590,10 @@ function ecraInicio() {
       </blockquote>
       <figcaption>Facto do dia, de <a class="link" href="#/area/${f.cat}">${esc(nomeCat(f.cat))}</a></figcaption>
     </figure>` : ""}
+    </aside>
+    </div>
 
-    <section class="secao" aria-labelledby="h-areas">
-      <h2 id="h-areas">Escolhe uma área</h2>
-      <ul class="indice">
-        ${Object.entries(CATEGORIAS).map(([id, c]) => {
-          const p = progressoCat(id);
-          return `<li><a href="#/area/${id}"><span class="mini-gravura">${gravura(id)}</span><span class="nome">${iconeCat(id)}${esc(c.nome)}</span>
-            <span class="info">${fmt(p.dominadas)} de ${fmt(p.total)}<span class="so-leitor"> dominadas</span>${p.devidas ? `, ${fmt(p.devidas)} para rever` : ""}</span>
-            ${barra(p.pct)}</a></li>`;
-        }).join("")}
-      </ul>
-    </section>
-
-    <section class="secao" aria-labelledby="h-como">
+    <section class="secao como-secao" aria-labelledby="h-como">
       <h2 id="h-como">Como funciona</h2>
       <div class="como">
         <p><strong>Responde a perguntas.</strong> Depois de cada resposta vês a explicação. O que erras volta no fim da sessão.</p>
@@ -594,7 +601,7 @@ function ecraInicio() {
         <p><strong>Aprende com lições curtas.</strong> Lês seis factos com explicação e respondes logo a seguir, até acertares tudo.</p>
         <p><strong>Domina.</strong> Uma pergunta fica dominada quando a acertas três vezes seguidas.</p>
       </div>
-    </section>`);
+    </section>`, { largo: true });
   document.getElementById("perguntas").onclick = () => iniciarQuiz(null, 15, "Treino do dia");
   const ap = document.getElementById("aprender");
   if (ap) ap.onclick = () => ecraEstudo(proximaLicao());
