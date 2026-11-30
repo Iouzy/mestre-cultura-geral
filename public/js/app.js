@@ -1325,7 +1325,7 @@ function calcularEstatisticas() {
     if (i < 14) previsao[i]++;
   }
   const dias = estado.dias || {};
-  const diasAtivos = Object.values(dias).filter(d => d.r > 0).length;
+  const diasAtivos = Object.values(dias).filter(d => d.r > 0 || d.xp > 0).length;
   return { certas, erradas, respostas: certas + erradas, caixas, porCat, fracos, previsao, dias, diasAtivos };
 }
 
@@ -1338,15 +1338,26 @@ function blocoCalendario(dias) {
   const celulas = [];
   const meses = [];
   let total = 0, ativos = 0;
+  // Dias da sequência atual: contam como ativos mesmo antes de existir o registo diário.
+  const daSequencia = new Set();
+  if (estado.ultimoDia === hoje() || estado.ultimoDia === ontem()) {
+    const u = new Date(estado.ultimoDia + "T00:00:00Z").getTime();
+    for (let k = 0; k < (estado.streak || 0); k++) daSequencia.add(new Date(u - k * DIA).toISOString().slice(0, 10));
+  }
   for (let t = inicio.getTime(), col = 0; t <= fim.getTime(); t += DIA) {
     const d = new Date(t);
     const chave = d.toISOString().slice(0, 10);
     const v = dias[chave];
     const n = v ? v.r : 0;
-    total += n; if (n) ativos++;
+    const xpJogos = v && !n ? v.xp : 0;   // dias só com jogos (ex.: mapa), sem perguntas
+    const semRegisto = !v && daSequencia.has(chave);
+    total += n; if (n || xpJogos || semRegisto) ativos++;
     if (segunda(d) === 0 && d.getUTCDate() <= 7) meses.push({ col: Math.floor((t - inicio.getTime()) / DIA / 7), nome: MESES[d.getUTCMonth()] });
-    const dica = n ? `${dataCurta(d)}: ${plural(n, "resposta", "respostas")}, ${pct(v.c, n)}% certas` : `${dataCurta(d)}: sem atividade`;
-    celulas.push(`<span class="dia n${nivel(n)}" data-dica="${dica}"></span>`);
+    const dica = n ? `${dataCurta(d)}: ${plural(n, "resposta", "respostas")}, ${pct(v.c, n)}% certas`
+      : xpJogos ? `${dataCurta(d)}: ${fmt(xpJogos)} XP em jogos`
+      : semRegisto ? `${dataCurta(d)}: jogaste (antes do registo diário)`
+      : `${dataCurta(d)}: sem atividade`;
+    celulas.push(`<span class="dia n${n ? nivel(n) : (xpJogos || semRegisto) ? 1 : 0}" data-dica="${dica}"></span>`);
   }
   const primeiro = Object.keys(dias).sort()[0];
   return `
