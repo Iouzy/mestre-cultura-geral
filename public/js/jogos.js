@@ -28,6 +28,14 @@ const JOGOS = [
 
   { id: "mapa", grupo: "mapas", icone: "map", nome: "Mapa do mundo", desc: "Escreve os países, distritos e concelhos e vê-os acender no mapa.",
     href: "#/mapa", areas: ["geografia", "portugal"] },
+  { id: "onde-fica", grupo: "mapas", icone: "map-pin", nome: "Onde fica?", desc: "Aparece o nome de um país e tocas nele no mapa.",
+    abrir: () => iniciarOndeFica(), areas: ["geografia"] },
+  { id: "silhuetas", grupo: "mapas", icone: "shapes", nome: "Silhuetas", desc: "Só o contorno do país, sem mapa à volta. Qual é?",
+    abrir: () => iniciarSilhuetas(), recorde: "silhuetas", unidade: ["certa", "certas"], areas: ["geografia"] },
+  { id: "bandeira-aparecer", grupo: "mapas", icone: "eye", nome: "Bandeira a aparecer", desc: "A bandeira destapa-se aos bocados. Quanto mais cedo acertares, mais pontos.",
+    abrir: () => iniciarBandeiraAparecer(), recorde: "bandeira-aparecer", unidade: ["ponto", "pontos"], areas: ["geografia"] },
+  { id: "bandeira-errada", grupo: "mapas", icone: "flag", nome: "Bandeira certa", desc: "Quatro bandeiras parecidas. Qual é a do país?",
+    abrir: () => iniciarBandeiraErrada(), recorde: "bandeira-errada", unidade: ["certa", "certas"], areas: ["geografia"] },
   { id: "bandeiras", grupo: "mapas", icone: "flag", nome: "Bandeiras do mundo", desc: "De que país é esta bandeira?",
     abrir: () => iniciarBandeiras(), areas: ["geografia"] },
 
@@ -371,3 +379,320 @@ async function abrirDesafioDoDia() {
     document.getElementById("tentar").onclick = abrirDesafioDoDia;
   }
 }
+
+// =====================================================================
+//  Jogos por rondas (10 rondas): a base dos jogos de mapas e bandeiras.
+//  cfg: { id, nome, icone, gerar() → rondas, html(r), ligar(r), falha(r) → html, xp }
+// =====================================================================
+const RONDAS = 10;
+function iniciarRondas(cfg) {
+  const j = novoJogo({ cfg, nome: cfg.nome, i: 0, lista: cfg.gerar(), pontos: 0, falhas: [], seguidas: 0, melhorSeguidas: 0 });
+  if (!j.lista.length) return irPara("jogos");
+  j.terminar = () => fimRondas();
+  j.tecla = e => {
+    const emCampo = e.target.closest && e.target.closest("input, textarea");
+    if (e.key === "Enter" && j.respondida && (!e.target.closest || !e.target.closest("button, a"))) { e.preventDefault(); return seguinteRonda(); }
+    if (!emCampo && !j.respondida && /^[1-4]$/.test(e.key)) {
+      const b = main.querySelector(`[data-k="${+e.key - 1}"]`);
+      if (b && !b.disabled) { e.preventDefault(); b.click(); }
+    }
+  };
+  mostrarRonda();
+}
+function mostrarRonda() {
+  const j = jogo, r = j.lista[j.i];
+  j.respondida = false;
+  j.t0 = Date.now();
+  render(`
+    ${topoJogo({ progresso: j.i / j.lista.length * 100, contador: `${fmt(j.i + 1)} de ${fmt(j.lista.length)}`, contexto: j.cfg.nome, icone: j.cfg.icone })}
+    <div class="ronda" id="ronda">${j.cfg.html(r)}</div>
+    <div class="ronda-fb" id="ronda-fb" aria-live="polite"></div>`, { titulo: j.cfg.nome, sessao: true, foco: true });
+  document.getElementById("sair").onclick = () => fimRondas();
+  j.cfg.ligar(r);
+}
+// Fecha a ronda: certo/errado, pontos ganhos e uma frase a explicar.
+function respostaRonda(certo, { pontos = certo ? 1 : 0, texto = "" } = {}) {
+  const j = jogo;
+  if (!j || j.respondida) return;
+  j.respondida = true;
+  clearInterval(j.timerRonda);
+  const r = j.lista[j.i];
+  j.feitas++;
+  if (certo) { j.certas++; j.pontos += pontos; j.seguidas++; ganharXpJogo(j.cfg.xp ?? 3); }
+  else { j.falhas.push(r); j.seguidas = 0; }
+  j.melhorSeguidas = Math.max(j.melhorSeguidas, j.seguidas);
+  const ultima = j.i + 1 >= j.lista.length;
+  const fb = document.getElementById("ronda-fb");
+  fb.innerHTML = `
+    <p class="estado ${certo ? "ok" : "ko"}">${icone(certo ? "circle-check" : "circle-x")}<span>${certo ? "Certo." : "Errado."} ${texto}</span>${certo && pontos > 1 ? ` <span class="combo">+${fmt(pontos)} pontos</span>` : ""}</p>
+    <div class="botoes"><button class="btn principal grande" type="button" id="seguinte">${ultima ? "Ver resultado" : "Seguinte"}<span class="tecla dica-teclado" aria-hidden="true">Enter</span></button></div>`;
+  document.getElementById("seguinte").onclick = seguinteRonda;
+  document.getElementById("seguinte").focus({ preventScroll: true });
+  const caixa = fb.getBoundingClientRect();
+  if (caixa.bottom > innerHeight) fb.scrollIntoView({ block: "end", behavior: movimentoReduzido() ? "auto" : "smooth" });
+}
+function seguinteRonda() {
+  const j = jogo;
+  if (!j || !j.respondida) return;
+  j.i++;
+  if (j.i >= j.lista.length) return fimRondas();
+  mostrarRonda();
+}
+function fimRondas() {
+  const j = jogo;
+  if (!j || j.acabou) return;
+  j.acabou = true;
+  clearInterval(j.timerRonda);
+  const cfg = j.cfg;
+  const usaPontos = cfg.pontos;
+  const valor = usaPontos ? j.pontos : j.certas;
+  const chave = cfg.recorde || cfg.id;
+  const antes = recordeDeJogo(chave);
+  const novo = j.feitas === j.lista.length && guardarRecorde(chave, valor);
+  marcar("serie", j.melhorSeguidas);
+  const unidade = usaPontos ? ["ponto", "pontos"] : ["certa", "certas"];
+  fimDeJogo({ nome: cfg.nome, titulo: j.certas === j.lista.length ? "Perfeito." : j.certas >= 7 ? "Muito bem." : j.certas >= 4 ? "Bom caminho." : "Os erros também ensinam.",
+    numero: fmt(valor), legenda: usaPontos ? `pontos, ${fmt(j.certas)} de ${fmt(j.feitas)} certas` : `de ${fmt(j.feitas)} ${j.feitas === 1 ? "certa" : "certas"}`,
+    recordeNovo: novo, recordeAntes: antes, unidade, recomecar: () => (cfg.recomecar || (() => iniciarRondas(cfg)))(),
+    erros: j.falhas.length && cfg.falha ? `<section class="secao"><h2>Para rever</h2><ul class="rever">${j.falhas.map(cfg.falha).join("")}</ul></section>` : "" });
+}
+
+// Opções de escolha múltipla (texto) e o que fazer ao escolher.
+function opcoesTexto(lista) {
+  return `<ul class="opcoes">${lista.map((o, k) => `<li><button class="opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}"><span class="tecla" aria-hidden="true">${k + 1}</span><span>${esc(o)}</span></button></li>`).join("")}</ul>`;
+}
+function ligarOpcoes(lista, certa, aoResponder) {
+  main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+    if (jogo.respondida) return;
+    const k = +b.dataset.k, certo = lista[k] === certa;
+    main.querySelectorAll("[data-k]").forEach((x, i) => {
+      x.disabled = true;
+      if (lista[i] === certa) { x.classList.add("certa"); if (certo) x.classList.add("acerto"); }
+      else if (i === k) x.classList.add("errada", "falha");
+      else x.classList.add("apagada");
+    });
+    aoResponder(certo, lista[k]);
+  });
+}
+
+// ---------- Países ----------
+const temBandeira = new Set(Object.values(CODIGO_PAIS));
+const nomePais = c => PAISES_MAPA[c][0];
+const dePais = c => deNome(nomePais(c));
+const imgPais = (c, classe = "bandeira-grande", alt = "") =>
+  `<img class="${classe}" src="img/bandeiras/${c}.svg" alt="${esc(alt)}" width="64" height="48" decoding="async">`;
+// Três países parecidos para confundir: primeiro do mesmo continente.
+function outrosPaises(c, n = 3, filtro = () => true) {
+  const mesmo = baralhar(Object.keys(PAISES_MAPA).filter(x => x !== c && PAISES_MAPA[x][1] === PAISES_MAPA[c][1] && filtro(x)));
+  const resto = baralhar(Object.keys(PAISES_MAPA).filter(x => x !== c && PAISES_MAPA[x][1] !== PAISES_MAPA[c][1] && filtro(x)));
+  return [...mesmo, ...resto].slice(0, n);
+}
+const linhaFalhaPais = (texto) => r => `<li><p class="q">${texto(r)}</p><p class="a">${esc(nomePais(r.c))}</p></li>`;
+
+// Os dados do mapa (contornos) só carregam quando um jogo precisa deles.
+async function comMapa(fn) {
+  const nav = navId;
+  if (typeof MAPA_GEO === "undefined") {
+    render(`<p class="sub" role="status" style="margin-top:40px">A carregar o mapa…</p>`, { titulo: "A carregar", sessao: true });
+    try { await carregarGeo(); }
+    catch (_) {
+      if (nav !== navId) return;
+      render(`<h1 class="titulo">Não foi possível carregar o mapa</h1><p class="sub">Verifica a ligação à internet e tenta outra vez.</p>
+        <div class="botoes" style="margin-top:24px"><button class="btn principal grande" type="button" id="tentar">${icone("refresh")}Tentar outra vez</button></div>`, { titulo: "Mapa" });
+      document.getElementById("tentar").onclick = () => comMapa(fn);
+      return;
+    }
+    if (nav !== navId) return;
+  }
+  fn();
+}
+
+// =====================================================================
+//  Silhuetas: só o contorno do país. Qual é?
+// =====================================================================
+function iniciarSilhuetas() {
+  comMapa(() => iniciarRondas({
+    id: "silhuetas", nome: "Silhuetas", icone: "shapes",
+    gerar: () => baralhar(Object.keys(PAISES_MAPA).filter(c => MAPA_GEO.paises[c]?.a >= 4)).slice(0, RONDAS).map(c => ({ c, opcoes: baralhar([c, ...outrosPaises(c, 3, x => MAPA_GEO.paises[x]?.a >= 4)]) })),
+    html: r => {
+      const [x0, y0, x1, y1] = MAPA_GEO.paises[r.c].m;
+      const w = Math.max(x1 - x0, 1), h = Math.max(y1 - y0, 1), m = Math.max(w, h) * 0.08;
+      return `<h1 class="pergunta">De que país é este contorno?</h1>
+        <svg class="silhueta" viewBox="${x0 - m} ${y0 - m} ${w + 2 * m} ${h + 2 * m}" role="img" aria-label="Contorno de um país por identificar"><path d="${MAPA_GEO.paises[r.c].d}"/></svg>
+        ${opcoesTexto(r.opcoes.map(nomePais))}`;
+    },
+    ligar: r => ligarOpcoes(r.opcoes.map(nomePais), nomePais(r.c), certo => {
+      document.querySelector(".silhueta").classList.add(certo ? "ok" : "ko");
+      respostaRonda(certo, { texto: certo ? "" : `É ${esc(nomePais(r.c))}.` });
+    }),
+    falha: r => `<li><p class="q">Silhueta</p><p class="a">${esc(nomePais(r.c))}</p></li>`,
+  }));
+}
+
+// =====================================================================
+//  Bandeira errada: quatro bandeiras parecidas. Qual é a de certo país?
+// =====================================================================
+const BANDEIRAS_PARECIDAS = [
+  ["ro", "td", "ad", "md"], ["id", "mc", "pl", "sg", "at"], ["ie", "ci", "it", "mx", "ne", "in"], ["nl", "lu", "py", "hr", "fr", "ru"],
+  ["au", "nz", "fj", "tv"], ["no", "is", "dk", "fi", "se", "fo"], ["sn", "ml", "gn", "cm", "bj"], ["co", "ec", "ve"],
+  ["sk", "si", "ru", "rs", "hr"], ["jo", "ps", "sd", "ae", "kw", "eh"], ["gh", "bo", "et", "lt", "gw"], ["ar", "uy", "sv", "hn", "ni", "gt"],
+  ["bh", "qa", "pe", "ca", "at", "lv"], ["be", "de", "ug"], ["cn", "vn"], ["us", "lr", "my", "pr"], ["cu", "pr", "ph"],
+  ["ye", "eg", "sy", "iq"], ["tr", "tn", "dz", "pk", "mv"], ["kr", "kp", "jp", "bd", "pw"], ["lu", "nl"], ["sa", "pk", "dz", "tm"],
+];
+function parecidasCom(c) {
+  const g = BANDEIRAS_PARECIDAS.filter(g => g.includes(c)).flat().filter(x => x !== c && temBandeira.has(x) && PAISES_MAPA[x]);
+  return baralhar([...new Set(g)]);
+}
+function iniciarBandeiraErrada() {
+  const candidatos = Object.keys(PAISES_MAPA).filter(c => temBandeira.has(c));
+  iniciarRondas({
+    id: "bandeira-errada", nome: "Bandeira certa", icone: "flag",
+    gerar: () => {
+      // Primeiro as que têm bandeiras parecidas: é aí que está a graça.
+      const comGemeas = baralhar(candidatos.filter(c => parecidasCom(c).length >= 2));
+      return comGemeas.slice(0, RONDAS).map(c => {
+        const outras = [...parecidasCom(c), ...outrosPaises(c, 6, x => temBandeira.has(x))];
+        return { c, opcoes: baralhar([c, ...[...new Set(outras)].slice(0, 3)]) };
+      });
+    },
+    html: r => `<h1 class="pergunta">Qual é a bandeira ${esc(dePais(r.c))}?</h1>
+      <ul class="bandeiras-grelha">${r.opcoes.map((c, k) => `<li><button class="bandeira-opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}" aria-label="Bandeira ${k + 1}">
+        <span class="tecla" aria-hidden="true">${k + 1}</span>${imgPais(c, "bandeira-escolha")}</button></li>`).join("")}</ul>`,
+    ligar: r => main.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+      if (jogo.respondida) return;
+      const k = +b.dataset.k, certo = r.opcoes[k] === r.c;
+      main.querySelectorAll("[data-k]").forEach((x, i) => {
+        x.disabled = true;
+        x.insertAdjacentHTML("beforeend", `<span class="bandeira-nome">${esc(nomePais(r.opcoes[i]))}</span>`);
+        x.classList.add(r.opcoes[i] === r.c ? "certa" : i === k ? "errada" : "apagada");
+      });
+      respostaRonda(certo, { texto: certo ? "" : `Escolheste a bandeira ${esc(dePais(r.opcoes[k]))}.` });
+    }),
+    falha: r => `<li><div class="rever-bandeira">${imgPais(r.c, "bandeira-media")}<div><p class="q">Bandeira</p><p class="a">${esc(nomePais(r.c))}</p></div></div></li>`,
+  });
+}
+
+// =====================================================================
+//  Bandeira a aparecer: a bandeira destapa-se aos bocados. Escreve o país.
+// =====================================================================
+const PECAS_X = 6, PECAS_Y = 4, PECAS = PECAS_X * PECAS_Y;
+function iniciarBandeiraAparecer() {
+  iniciarRondas({
+    id: "bandeira-aparecer", nome: "Bandeira a aparecer", icone: "eye", pontos: true, xp: 4,
+    gerar: () => baralhar(Object.keys(PAISES_MAPA).filter(c => temBandeira.has(c))).slice(0, RONDAS).map(c => ({ c })),
+    html: r => `<h1 class="pergunta">De que país é esta bandeira?</h1>
+      <div class="bandeira-tapada">
+        ${imgPais(r.c, "bandeira-revelar", "Bandeira por identificar")}
+        <div class="pecas" aria-hidden="true">${Array.from({ length: PECAS }, (_, k) => `<i data-p="${k}"></i>`).join("")}</div>
+      </div>
+      <p class="sub pequeno" id="pecas-info">Quanto mais cedo acertares, mais pontos ganhas.</p>
+      <div class="escrever">
+        <label class="so-leitor" for="resposta">Nome do país</label>
+        <input class="entrada" id="resposta" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Escreve o país…">
+        <button class="btn" type="button" id="nao-sei">Não sei</button>
+      </div>`,
+    ligar: r => {
+      const j = jogo, ordem = baralhar([...Array(PECAS).keys()]);
+      let tapadas = PECAS;
+      const destapar = () => {
+        if (!tapadas) { clearInterval(j.timerRonda); return; }
+        main.querySelector(`.pecas [data-p="${ordem[PECAS - tapadas]}"]`)?.classList.add("fora");
+        tapadas--;
+      };
+      destapar();
+      j.timerRonda = setInterval(destapar, 700);
+      const entrada = document.getElementById("resposta");
+      entrada.focus({ preventScroll: true });
+      const acabar = certo => {
+        main.querySelectorAll(".pecas i").forEach(i => i.classList.add("fora"));
+        entrada.disabled = true; document.getElementById("nao-sei").disabled = true;
+        const pontos = certo ? Math.max(1, Math.round(10 * (tapadas + 1) / PECAS)) : 0;
+        respostaRonda(certo, { pontos, texto: certo ? `${esc(nomePais(r.c))}.` : `É a bandeira ${esc(dePais(r.c))}.` });
+      };
+      entrada.addEventListener("input", () => { if (INDICE_PAISES.get(normPais(entrada.value)) === r.c) acabar(true); });
+      entrada.addEventListener("keydown", e => {
+        if (e.key !== "Enter" || jogo.respondida) return;
+        e.preventDefault();
+        const outro = INDICE_PAISES.get(normPais(entrada.value));
+        if (outro && outro !== r.c) { dicaRonda(`Não é ${nomePais(outro)}.`); abanarEl(entrada); entrada.select(); }
+        else if (!outro && entrada.value.trim()) { dicaRonda("Não conhecemos esse país. Verifica a ortografia."); abanarEl(entrada); }
+      });
+      document.getElementById("nao-sei").onclick = () => acabar(false);
+    },
+    falha: r => `<li><div class="rever-bandeira">${imgPais(r.c, "bandeira-media")}<div><p class="q">Bandeira</p><p class="a">${esc(nomePais(r.c))}</p></div></div></li>`,
+  });
+}
+function dicaRonda(texto) {
+  const el = document.getElementById("pecas-info") || document.getElementById("dica-ronda");
+  if (el) { el.textContent = texto; el.classList.add("aviso-texto"); }
+  anunciar(texto);
+}
+function abanarEl(el) { el.classList.remove("abanar"); void el.offsetWidth; el.classList.add("abanar"); }
+
+// =====================================================================
+//  Onde fica? O nome aparece e tocas no país no mapa.
+// =====================================================================
+const REGIOES_MAPA = [["mundo", "Mundo"], ...Object.entries(CONTINENTES_MAPA)];
+function svgMapaJogo(regiao, classe = "") {
+  const G = MAPA_GEO;
+  let vista = [0, 0, G.largura, G.altura];
+  if (regiao !== "mundo") {
+    const [x0, y0, x1, y1] = G.continentes[regiao];
+    const m = Math.max(x1 - x0, y1 - y0) * 0.04;
+    vista = [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m];
+  }
+  const paises = Object.keys(PAISES_MAPA);
+  return {
+    vista,
+    html: `<svg class="mapa-svg mapa-jogo-svg ${classe}" viewBox="${vista.join(" ")}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa">
+      <path class="esfera" d="${G.esfera}"/>
+      <g class="outros">${G.outros.map(d => `<path d="${d}"/>`).join("")}</g>
+      <path class="pais antartida" d="${G.antartida.d}"/>
+      ${paises.map(c => G.paises[c].d ? `<path class="pais${regiao !== "mundo" && PAISES_MAPA[c][1] !== regiao ? " fora" : ""}" data-c="${c}" d="${G.paises[c].d}"/>` : "").join("")}
+      ${paises.filter(c => G.paises[c].a < 3).map(c => `<circle class="pais ponto${regiao !== "mundo" && PAISES_MAPA[c][1] !== regiao ? " fora" : ""}" data-c="${c}" cx="${G.paises[c].p[0]}" cy="${G.paises[c].p[1]}" r="${regiao === "mundo" ? 2 : 1.3}"/>`).join("")}
+      <g class="marcas"></g>
+    </svg>`,
+  };
+}
+function escolherRegiao({ titulo: t, sub, aoEscolher, regioes = REGIOES_MAPA }) {
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], [t]])}
+    <h1 class="titulo">${esc(t)}</h1>
+    <p class="sub">${sub}</p>
+    <ul class="modos" style="margin-top:24px">${regioes.map(([id, nome]) => `<li><button class="modo" type="button" data-regiao="${id}">${icone(id === "mundo" ? "globe" : "map")}<span><b>${esc(nome)}</b>${recordeDeJogo(`${jogoRegiao}:${id}`) ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(recordeDeJogo(`${jogoRegiao}:${id}`))}</span>` : ""}</span></button></li>`).join("")}</ul>`, { titulo: t });
+  main.querySelectorAll("[data-regiao]").forEach(b => b.onclick = () => aoEscolher(b.dataset.regiao));
+}
+let jogoRegiao = "";
+function iniciarOndeFica(regiao) {
+  jogoRegiao = "onde-fica";
+  if (!regiao) return comMapa(() => escolherRegiao({ titulo: "Onde fica?", sub: "Aparece o nome de um país e tocas nele no mapa. Escolhe onde queres jogar.", aoEscolher: iniciarOndeFica }));
+  comMapa(() => {
+    const nomeRegiao = REGIOES_MAPA.find(r => r[0] === regiao)[1];
+    iniciarRondas({
+      id: "onde-fica", recorde: `onde-fica:${regiao}`, nome: `Onde fica? ${nomeRegiao}`, icone: "map-pin", recomecar: () => iniciarOndeFica(regiao),
+      gerar: () => baralhar(Object.keys(PAISES_MAPA).filter(c => (regiao === "mundo" ? MAPA_GEO.paises[c].a >= 25 : PAISES_MAPA[c][1] === regiao))).slice(0, RONDAS).map(c => ({ c })),
+      html: r => `<h1 class="pergunta">Onde fica ${esc(nomeComArtigo(r.c))}?</h1>
+        <p class="sub pequeno" id="dica-ronda">Toca no país no mapa.</p>
+        <div class="mapa-jogo-quadro">${svgMapaJogo(regiao, "a-escolher").html}</div>`,
+      ligar: r => {
+        const svg = main.querySelector(".mapa-jogo-svg");
+        svg.addEventListener("click", e => {
+          const el = e.target.closest(".pais[data-c]");
+          if (!el || jogo.respondida || el.classList.contains("fora")) return;
+          const c = el.dataset.c, certo = c === r.c;
+          svg.classList.remove("a-escolher");
+          svg.querySelectorAll(`[data-c="${r.c}"]`).forEach(x => x.classList.add("alvo"));
+          if (!certo) el.classList.add("errado");
+          respostaRonda(certo, { texto: certo ? "" : `Tocaste ${esc(emNome(nomePais(c)))}. ${esc(maiuscula(nomeComArtigo(r.c)))} está a dourado.` });
+        });
+      },
+      falha: r => `<li><p class="q">Onde fica?</p><p class="a">${esc(nomePais(r.c))}</p></li>`,
+    });
+  });
+}
+// "a Mongólia", "o Japão", "Portugal" (com o artigo certo, se houver).
+const nomeComArtigo = c => {
+  const n = nomePais(c), de = dePais(c);
+  const m = de.match(/^d([oa]s?) /);
+  return m ? `${m[1]} ${n}` : n;
+};

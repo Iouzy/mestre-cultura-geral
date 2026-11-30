@@ -783,3 +783,54 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 .vf-dica { margin: 0; text-align: center; }
 @media (hover: hover) and (pointer: fine) { .vf-dica { display: none; } }
 @media (prefers-reduced-motion: reduce) { .vf-cartao, .vf-cartao.entra { animation: none; transition: border-color .2s ease; } }
+
+/* Jogos por rondas */
+.ronda { margin-top: 20px; }
+.ronda .pergunta { margin-bottom: 4px; }
+.ronda-fb { margin-top: 20px; min-height: 2px; }
+.ronda-fb .estado { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 500; margin: 0; }
+.ronda-fb .estado.ok { color: var(--certo); }
+.ronda-fb .estado.ko { color: var(--errado); }
+.ronda-fb .estado span { color: var(--giz); font-weight: 400; }
+.ronda-fb .botoes { margin-top: 14px; }
+.aviso-texto { color: var(--errado); }
+.escrever { display: flex; gap: 10px; margin-top: 16px; }
+.escrever .entrada { flex: 1; min-width: 0; }
+
+.silhueta { display: block; width: 100%; height: min(40vh, 300px); margin: 16px 0 20px; }
+.silhueta path { fill: none; stroke: var(--giz); stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: fill .4s ease, stroke .4s ease; }
+.silhueta.ok path { fill: rgba(242, 179, 61, .18); stroke: var(--ouro); }
+.silhueta.ko path { stroke: var(--errado); }
+
+.bandeiras-grelha { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bandeira-opcao {
+  position: relative; width: 100%; display: grid; place-items: center; gap: 8px; padding: 18px 12px 14px; border-radius: var(--r-m);
+  border: 1px solid var(--linha-forte); background: none; color: var(--giz); transition: border-color .15s ease, transform .12s var(--curva-saida);
+}
+.bandeira-opcao .tecla { position: absolute; top: 8px; left: 8px; }
+.bandeira-escolha { width: min(100%, 150px); height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.bandeira-nome { font-size: var(--t-sm); }
+.bandeira-opcao.certa { border-color: var(--certo); background: var(--certo-fundo); }
+.bandeira-opcao.errada { border-color: var(--errado); background: var(--errado-fundo); }
+.bandeira-opcao.apagada { opacity: .55; }
+.bandeira-opcao:active:not(:disabled) { transform: scale(.98); }
+@media (hover: hover) { .bandeira-opcao:hover:not(:disabled) { border-color: var(--grafite); } }
+
+.bandeira-tapada { position: relative; width: min(100%, 360px); aspect-ratio: 4 / 3; margin: 16px 0 12px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.bandeira-revelar { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pecas { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(4, 1fr); }
+.pecas i { background: #141414; border: 1px solid #000; transition: opacity .35s ease; }
+.pecas i.fora { opacity: 0; }
+.rever-bandeira { display: flex; gap: 14px; align-items: center; }
+
+.mapa-jogo-quadro { margin-top: 14px; border: 1px solid var(--linha); border-radius: var(--r-l); overflow: hidden; background: var(--preto); aspect-ratio: 1000 / 540; }
+@media (max-width: 640px) { .mapa-jogo-quadro { margin-left: calc(-1 * var(--gutter)); margin-right: calc(-1 * var(--gutter)); border-radius: 0; border-left: 0; border-right: 0; aspect-ratio: 4 / 3.4; } }
+.mapa-jogo-quadro .mapa-jogo-svg { position: static; width: 100%; height: 100%; }
+.mapa-jogo-svg .pais.fora { stroke: #2E2E2E; pointer-events: none; }
+.mapa-jogo-svg .ponto.fora { opacity: 0; }
+.mapa-jogo-svg.a-escolher .pais:not(.fora) { cursor: pointer; }
+@media (hover: hover) { .mapa-jogo-svg.a-escolher .pais:not(.fora):hover { fill: #262626; } }
+.mapa-jogo-svg .pais.alvo { fill: rgba(242, 179, 61, .35); stroke: var(--ouro); stroke-width: 1.4; }
+.mapa-jogo-svg .pais.errado { fill: var(--errado-fundo); stroke: var(--errado); }
+.mapa-jogo-svg .pais.certo { fill: rgba(242, 179, 61, .35); stroke: var(--ouro); }
+.mapa-jogo-svg .pais.marcado { fill: #262626; stroke: var(--giz); stroke-width: 1.2; }
