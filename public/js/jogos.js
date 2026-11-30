@@ -52,6 +52,10 @@ const JOGOS = [
 
   { id: "tabela", grupo: "ciencias", icone: "atom", nome: "Tabela periódica", desc: "Escreve os 118 elementos, encontra-os na tabela e aprende os símbolos.",
     abrir: () => ecraTabela(), areas: ["ciencias"] },
+  { id: "corpo", grupo: "ciencias", icone: "heart-pulse", nome: "Corpo humano", desc: "Toca no órgão ou no osso certo. Também dá para explorar o desenho.",
+    abrir: () => ecraCorpo(), areas: ["corpo"] },
+  { id: "sistema-solar", grupo: "ciencias", icone: "orbit", nome: "Sistema solar", desc: "Põe os planetas na órbita certa e leva cada lua ao seu planeta.",
+    abrir: () => ecraSistemaSolar(), areas: ["ciencias"] },
   { id: "escreve", grupo: "pensar", icone: "keyboard", nome: "Escreve todos", desc: "Os planetas, os reis de Portugal, os países da UE… Quantos sabes de cor?",
     abrir: () => ecraEscreveTodos(), areas: ["portugal", "historia", "mitologia"] },
 
@@ -1646,4 +1650,297 @@ function iniciarDeAaB() {
     },
     falha: r => `<li><p class="q">De ${esc(nomePais(r.a))} a ${esc(nomePais(r.b))}</p><p class="a">${esc(r.otimo.map(nomePais).join(" → "))}</p></li>`,
   }));
+}
+
+// =====================================================================
+//  Corpo humano: explorar e "toca no órgão / no osso". Preto e branco
+//  como o mapa; o que acertas acende a dourado.
+// =====================================================================
+const PARTES_CORPO = { orgaos: ORGAOS, ossos: OSSOS };
+function svgCorpo(tipo) {
+  const partes = PARTES_CORPO[tipo];
+  return `<svg class="corpo-svg ${tipo}" viewBox="0 0 200 460" role="img" aria-label="Corpo humano, ${tipo === "orgaos" ? "órgãos" : "esqueleto"}">
+    <g class="contorno">${CORPO_CONTORNO}</g>
+    ${partes.map(([id, nome, formas]) => `<g class="parte" data-id="${id}"><title>${esc(maiuscula(nome.replace(/^(o|a|os|as) /, "")))}</title>${formas}</g>`).join("")}
+  </svg>`;
+}
+
+function ecraCorpo() {
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], ["Corpo humano"]])}
+    <h1 class="titulo">Corpo humano</h1>
+    <p class="sub">Toca numa parte do desenho para saberes o que é. Quando estiveres pronto, joga.</p>
+    <div class="separadores" style="margin-top:20px">
+      <button class="separador" type="button" aria-pressed="true" data-vista="orgaos">Órgãos</button>
+      <button class="separador" type="button" aria-pressed="false" data-vista="ossos">Ossos</button>
+    </div>
+    <div class="corpo-quadro">
+      <div id="corpo-desenho">${svgCorpo("orgaos")}</div>
+      <div class="corpo-info" id="corpo-info" aria-live="polite"><p class="sub">Toca num órgão.</p></div>
+    </div>
+    <div class="botoes" style="margin-top:20px">
+      <button class="btn principal grande" type="button" id="jogar-orgaos">${icone("play")}Jogar: onde está o órgão?</button>
+      <button class="btn grande" type="button" id="jogar-ossos">${icone("play")}Jogar: onde está o osso?</button>
+    </div>`, { titulo: "Corpo humano" });
+  let tipo = "orgaos";
+  const ligar = () => main.querySelectorAll(".corpo-svg .parte").forEach(g => g.onclick = () => {
+    main.querySelectorAll(".corpo-svg .parte.sel").forEach(x => x.classList.remove("sel"));
+    g.classList.add("sel");
+    const [, nome, , info] = PARTES_CORPO[tipo].find(p => p[0] === g.dataset.id);
+    document.getElementById("corpo-info").innerHTML = `<p class="corpo-nome">${esc(maiuscula(semArtigo(nome)))}</p><p class="sub">${esc(info)}</p>`;
+  });
+  ligar();
+  main.querySelectorAll("[data-vista]").forEach(b => b.onclick = () => {
+    tipo = b.dataset.vista;
+    main.querySelectorAll("[data-vista]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    document.getElementById("corpo-desenho").innerHTML = svgCorpo(tipo);
+    document.getElementById("corpo-info").innerHTML = `<p class="sub">Toca ${tipo === "orgaos" ? "num órgão" : "num osso"}.</p>`;
+    ligar();
+  });
+  document.getElementById("jogar-orgaos").onclick = () => iniciarCorpo("orgaos");
+  document.getElementById("jogar-ossos").onclick = () => iniciarCorpo("ossos");
+}
+function iniciarCorpo(tipo) {
+  const partes = PARTES_CORPO[tipo];
+  iniciarRondas({
+    id: `corpo-${tipo}`, nome: tipo === "orgaos" ? "Corpo humano: órgãos" : "Corpo humano: ossos", icone: tipo === "orgaos" ? "heart-pulse" : "bone",
+    recomecar: () => iniciarCorpo(tipo),
+    gerar: () => baralhar(partes).slice(0, RONDAS).map(p => ({ p })),
+    html: r => `<h1 class="pergunta">Onde ${/^(os|as) /.test(r.p[1]) ? "estão" : "está"} ${esc(r.p[1])}?</h1>
+      <p class="sub pequeno">Toca no desenho.</p>
+      <div class="corpo-quadro so-desenho">${svgCorpo(tipo)}</div>`,
+    ligar: r => main.querySelectorAll(".corpo-svg .parte").forEach(g => g.onclick = () => {
+      if (jogo.respondida) return;
+      const certo = g.dataset.id === r.p[0];
+      main.querySelector(`.corpo-svg .parte[data-id="${r.p[0]}"]`).classList.add("alvo");
+      if (!certo) g.classList.add("errado");
+      const tocado = partes.find(p => p[0] === g.dataset.id);
+      respostaRonda(certo, { texto: `${certo ? "" : `Tocaste ${esc(prep("em", semArtigo(tocado[1])))}. `}${esc(maiuscula(semArtigo(r.p[1])))}: ${esc(r.p[3])}` });
+    }),
+    falha: r => `<li><p class="q">Onde ${/^(os|as) /.test(r.p[1]) ? "estão" : "está"} ${esc(r.p[1])}?</p><p class="porque">${esc(r.p[3])}</p></li>`,
+  });
+}
+
+// =====================================================================
+//  Sistema solar: preto e branco, só o Sol é dourado.
+// =====================================================================
+const SOL_X = -260, SOL_Y = 200;
+// Distância no desenho: comprimida (raiz) para caber tudo.
+const orbitaDe = (k) => 300 + k * 110;
+// Cada planeta num ponto diferente da órbita, para não ficarem todos em linha.
+const ALTURAS_PLANETAS = [-70, 40, -25, 75, -60, 55, -95, 15];
+function svgSistemaSolar({ planetasVisiveis = true, classe = "", rotulos = false } = {}) {
+  const planetas = PLANETAS.map((p, k) => {
+    const r = orbitaDe(k), ang = Math.asin(ALTURAS_PLANETAS[k] / r);
+    const x = SOL_X + r * Math.cos(ang), y = SOL_Y + r * Math.sin(ang);
+    return { ...p, k, x, y, r };
+  });
+  const desenhoPlaneta = (p, x, y) => {
+    let extra = "";
+    if (p.id === "saturno") extra = `<ellipse class="anel" cx="${x}" cy="${y}" rx="${p.raio * 1.9}" ry="${p.raio * 0.55}" transform="rotate(-18 ${x} ${y})"/>`;
+    if (p.id === "jupiter") extra = `<path class="deco" d="M${x - p.raio * 0.9} ${y - 6}h${p.raio * 1.8}M${x - p.raio} ${y + 2}h${p.raio * 2}M${x - p.raio * 0.85} ${y + 9}h${p.raio * 1.7}"/><ellipse class="deco" cx="${x + 6}" cy="${y + 6}" rx="4" ry="2.5"/>`;
+    if (p.id === "urano") extra = `<ellipse class="anel fino" cx="${x}" cy="${y}" rx="${p.raio * 0.5}" ry="${p.raio * 1.6}"/>`;
+    if (p.id === "terra") extra = `<path class="deco" d="M${x - 4} ${y - 5}c3 1 4 4 2 6s-4 4-1 6M${x + 3} ${y - 6}c2 2 1 5 3 6"/>`;
+    return `<circle class="corpo-planeta" cx="${x}" cy="${y}" r="${p.raio}"/>${extra}`;
+  };
+  return {
+    planetas,
+    html: `<svg class="sistema-svg ${classe}" viewBox="0 0 1000 400" role="img" aria-label="Sistema solar">
+      <circle class="sol" cx="${SOL_X}" cy="${SOL_Y}" r="300"/>
+      ${planetas.map(p => `<circle class="orbita" data-orbita="${p.k}" cx="${SOL_X}" cy="${SOL_Y}" r="${p.r}"/><circle class="orbita-toque" data-orbita-toque="${p.k}" cx="${SOL_X}" cy="${SOL_Y}" r="${p.r}"/>`).join("")}
+      ${planetas.map(p => `<g class="planeta${planetasVisiveis ? "" : " escondido"}" data-id="${p.id}" data-k="${p.k}"><title>${esc(p.nome)}</title>${desenhoPlaneta(p, p.x, p.y)}${rotulos ? `<text class="rotulo-planeta" x="${p.x}" y="${p.y + p.raio + 16}">${esc(p.nome)}</text>` : ""}<circle class="toque" cx="${p.x}" cy="${p.y}" r="${Math.max(p.raio + 10, 22)}"/></g>`).join("")}
+      <g class="marcas"></g>
+    </svg>`,
+    desenhoPlaneta,
+  };
+}
+
+function ecraSistemaSolar() {
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], ["Sistema solar"]])}
+    <h1 class="titulo">Sistema solar</h1>
+    <p class="sub">Toca num planeta para o conheceres. As distâncias não estão à escala.</p>
+    <div class="sistema-quadro">${svgSistemaSolar().html}</div>
+    <div class="corpo-info" id="ss-info" aria-live="polite"><p class="sub">Toca num planeta.</p></div>
+    <ul class="modos" style="margin-top:20px">
+      <li><button class="modo" type="button" id="ss-ordem">${icone("orbit")}<span><b>Põe os planetas no sítio</b><span>Arrasta cada planeta (ou toca nele e depois na órbita) para a órbita certa.</span>${recordeDeJogo("ss-ordem") ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(recordeDeJogo("ss-ordem"))} pontos</span>` : ""}</span></button></li>
+      <li><button class="modo" type="button" id="ss-luas">${icone("moon")}<span><b>As luas</b><span>Leva cada lua ao seu planeta: Titã, Io, Fobos, Tritão…</span>${recordeDeJogo("ss-luas") ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(recordeDeJogo("ss-luas"))} pontos</span>` : ""}</span></button></li>
+      <li><button class="modo" type="button" id="ss-toca">${icone("star")}<span><b>Toca no planeta</b><span>Qual é o maior? E o mais quente? Responde a tocar no desenho.</span>${recordeDeJogo("ss-toca") ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(recordeDeJogo("ss-toca"))} de 10</span>` : ""}</span></button></li>
+    </ul>`, { titulo: "Sistema solar" });
+  main.querySelectorAll(".sistema-svg .planeta").forEach(g => g.onclick = () => {
+    main.querySelectorAll(".sistema-svg .planeta.sel").forEach(x => x.classList.remove("sel"));
+    g.classList.add("sel");
+    const p = PLANETAS.find(x => x.id === g.dataset.id);
+    const luas = LUAS.filter(l => l[1] === p.id).map(l => l[0]);
+    document.getElementById("ss-info").innerHTML = `<p class="corpo-nome">${esc(p.nome)}</p><p class="sub">${+g.dataset.k + 1}.º planeta a contar do Sol, a cerca de ${fmt(p.dist)} milhões de km. ${esc(p.facto)}${luas.length ? ` Luas: ${esc(listaPt(luas))}${p.id === "jupiter" || p.id === "saturno" ? " e muitas outras" : ""}.` : " Não tem luas."}</p>`;
+  });
+  document.getElementById("ss-ordem").onclick = iniciarOrdemPlanetas;
+  document.getElementById("ss-luas").onclick = iniciarLuas;
+  document.getElementById("ss-toca").onclick = iniciarTocaPlaneta;
+}
+
+// Arrastar ou tocar-e-tocar: liga peças (data-peca) a alvos (data-alvo). verificar(peca, alvo) → true/false.
+function ligarArrastar(raiz, { verificar, aoCerto, aoErrado }) {
+  let sel = null;
+  const pecas = () => [...raiz.querySelectorAll("[data-peca]:not(.colocada)")];
+  const escolher = el => { pecas().forEach(x => x.classList.toggle("sel", x === el)); sel = el; };
+  const largar = alvo => {
+    if (!sel || !alvo) return;
+    const peca = sel;
+    if (verificar(peca.dataset.peca, alvo.dataset.alvo)) { peca.classList.add("colocada"); peca.classList.remove("sel"); sel = null; aoCerto(peca, alvo); }
+    else { aoErrado(peca, alvo); abanarEl(peca); }
+  };
+  raiz.addEventListener("click", e => {
+    const p = e.target.closest("[data-peca]:not(.colocada)");
+    if (p) return escolher(p === sel ? null : p);
+    if (!jogo) return;
+    const a = e.target.closest("[data-alvo]");
+    if (a) largar(a);
+  });
+  // Arrastar com o dedo ou o rato: um fantasma segue o ponteiro.
+  let fantasma = null;
+  raiz.addEventListener("pointerdown", e => {
+    const p = e.target.closest("[data-peca]:not(.colocada)");
+    if (!p || e.button > 0) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    const mover = ev => {
+      if (!fantasma && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
+      if (!fantasma) { escolher(p); fantasma = p.cloneNode(true); fantasma.classList.add("fantasma"); document.body.appendChild(fantasma); }
+      fantasma.style.left = ev.clientX + "px"; fantasma.style.top = ev.clientY + "px";
+      raiz.querySelectorAll("[data-alvo].sobre").forEach(x => x.classList.remove("sobre"));
+      fantasma.hidden = true;
+      const debaixo = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-alvo]");
+      fantasma.hidden = false;
+      if (debaixo) debaixo.classList.add("sobre");
+    };
+    const soltar = ev => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      if (!fantasma) return;
+      fantasma.remove(); fantasma = null;
+      raiz.querySelectorAll("[data-alvo].sobre").forEach(x => x.classList.remove("sobre"));
+      const alvo = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-alvo]");
+      if (alvo && raiz.contains(alvo)) largar(alvo);
+      raiz.addEventListener("click", ev2 => ev2.stopPropagation(), { capture: true, once: true });
+    };
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+  });
+}
+
+function iniciarOrdemPlanetas() {
+  const ss = svgSistemaSolar({ planetasVisiveis: false, classe: "a-colocar" });
+  const j = novoJogo({ nome: "Sistema solar: planetas", erros: 0, colocados: 0 });
+  j.terminar = () => terminarOrdemPlanetas(false);
+  render(`
+    ${topoJogo({ progresso: 0, contador: `<span id="ss-conta">0 de 8</span>`, contexto: "Sistema solar", icone: "orbit" })}
+    <div id="area-arrastar">
+    <h1 class="pergunta">Põe cada planeta na sua órbita</h1>
+    <p class="sub pequeno">Arrasta o planeta para a órbita, ou toca no planeta e depois na órbita. A primeira órbita é a mais perto do Sol.</p>
+    <div class="sistema-quadro">${ss.html.replace(/data-orbita-toque="(\d)"/g, 'data-orbita-toque="$1" data-alvo="$1"')}</div>
+    <ul class="bandeja" id="bandeja">${baralhar(PLANETAS).map(p => `<li><button class="peca-planeta" type="button" data-peca="${p.id}">
+      <svg viewBox="-30 -30 60 60" aria-hidden="true">${ss.desenhoPlaneta(p, 0, 0)}</svg><span>${esc(p.nome)}</span></button></li>`).join("")}</ul>
+    </div>
+    <div class="ronda-fb" id="ronda-fb" aria-live="polite"></div>`, { titulo: "Sistema solar", sessao: true, foco: true });
+  document.getElementById("sair").onclick = () => terminarOrdemPlanetas(false);
+  ligarArrastar(document.getElementById("area-arrastar"), {
+    verificar: (id, k) => PLANETAS[+k].id === id,
+    aoCerto: (peca, alvo) => {
+      const k = +alvo.dataset.alvo;
+      main.querySelector(`.sistema-svg .planeta[data-k="${k}"]`).classList.remove("escondido");
+      main.querySelector(`.sistema-svg .planeta[data-k="${k}"]`).classList.add("novo");
+      alvo.removeAttribute("data-alvo");
+      main.querySelector(`.orbita[data-orbita="${k}"]`).classList.add("feita");
+      j.colocados++; j.certas++; j.feitas++;
+      ganharXpJogo(2);
+      document.getElementById("ss-conta").textContent = `${j.colocados} de 8`;
+      document.querySelector(".quiz-barra > i").style.width = `${j.colocados / 8 * 100}%`;
+      anunciar(`${PLANETAS[k].nome}: certo.`);
+      if (j.colocados === 8) terminarOrdemPlanetas(true);
+    },
+    aoErrado: (peca, alvo) => {
+      j.erros++; j.feitas++;
+      const p = PLANETAS.find(x => x.id === peca.dataset.peca);
+      dicaSistema(`${p.nome} não é o ${+alvo.dataset.alvo + 1}.º planeta.`);
+    },
+  });
+}
+function dicaSistema(t) {
+  const fb = document.getElementById("ronda-fb");
+  if (fb) fb.innerHTML = `<p class="estado ko">${icone("circle-x")}<span>${esc(t)}</span></p>`;
+  anunciar(t);
+}
+function terminarOrdemPlanetas(completo) {
+  const j = jogo;
+  if (!j || j.acabou) return;
+  j.acabou = true;
+  const pontos = completo ? Math.max(1, 16 - j.erros * 2) : j.colocados;
+  const antes = recordeDeJogo("ss-ordem"), novo = completo && guardarRecorde("ss-ordem", pontos);
+  fimDeJogo({ nome: "Sistema solar: planetas", titulo: completo ? (j.erros ? "Todos no sítio." : "Perfeito.") : "Fica para a próxima.",
+    numero: fmt(pontos), legenda: `pontos, com ${plural(j.erros, "erro", "erros")}`, recordeNovo: novo, recordeAntes: antes, unidade: ["ponto", "pontos"],
+    recomecar: iniciarOrdemPlanetas, extra: `<p class="sub" style="margin-top:8px">A ordem: ${PLANETAS.map(p => esc(p.nome)).join(", ")}.</p>` });
+}
+
+function iniciarLuas() {
+  const ss = svgSistemaSolar({ classe: "a-ligar", rotulos: true });
+  const luas = baralhar(LUAS).slice(0, 8);
+  const j = novoJogo({ nome: "Sistema solar: luas", erros: 0, colocados: 0, total: luas.length });
+  j.terminar = () => terminarLuas(false);
+  render(`
+    ${topoJogo({ progresso: 0, contador: `<span id="ss-conta">0 de ${luas.length}</span>`, contexto: "Sistema solar", icone: "moon" })}
+    <div id="area-arrastar">
+    <h1 class="pergunta">Leva cada lua ao seu planeta</h1>
+    <p class="sub pequeno">Arrasta a lua para o planeta, ou toca na lua e depois no planeta.</p>
+    <div class="sistema-quadro">${ss.html.replace(/<g class="planeta" data-id="(\w+)"/g, '<g class="planeta" data-id="$1" data-alvo="$1"')}</div>
+    <ul class="bandeja" id="bandeja">${luas.map(([nome, p]) => `<li><button class="peca-lua" type="button" data-peca="${esc(nome)}">${icone("moon")}<span>${esc(nome)}</span></button></li>`).join("")}</ul>
+    </div>
+    <div class="ronda-fb" id="ronda-fb" aria-live="polite"></div>`, { titulo: "Sistema solar", sessao: true, foco: true });
+  document.getElementById("sair").onclick = () => terminarLuas(false);
+  ligarArrastar(document.getElementById("area-arrastar"), {
+    verificar: (lua, planeta) => LUAS.find(l => l[0] === lua)[1] === planeta,
+    aoCerto: (peca, alvo) => {
+      j.colocados++; j.certas++; j.feitas++;
+      ganharXpJogo(2);
+      alvo.classList.add("acerto"); setTimeout(() => alvo.classList.remove("acerto"), 700);
+      const p = PLANETAS.find(x => x.id === alvo.dataset.alvo);
+      document.getElementById("ronda-fb").innerHTML = `<p class="estado ok">${icone("circle-check")}<span>${esc(peca.dataset.peca)} é uma lua ${esc(prep("de", p.nome))}.</span></p>`;
+      document.getElementById("ss-conta").textContent = `${j.colocados} de ${j.total}`;
+      document.querySelector(".quiz-barra > i").style.width = `${j.colocados / j.total * 100}%`;
+      if (j.colocados === j.total) terminarLuas(true);
+    },
+    aoErrado: (peca, alvo) => {
+      j.erros++; j.feitas++;
+      const p = PLANETAS.find(x => x.id === alvo.dataset.alvo);
+      dicaSistema(`${peca.dataset.peca} não é uma lua ${prep("de", p.nome)}.`);
+    },
+  });
+}
+function terminarLuas(completo) {
+  const j = jogo;
+  if (!j || j.acabou) return;
+  j.acabou = true;
+  const pontos = completo ? Math.max(1, 16 - j.erros * 2) : j.colocados;
+  const antes = recordeDeJogo("ss-luas"), novo = completo && guardarRecorde("ss-luas", pontos);
+  fimDeJogo({ nome: "Sistema solar: luas", titulo: completo ? (j.erros ? "Todas no sítio." : "Perfeito.") : "Fica para a próxima.",
+    numero: fmt(pontos), legenda: `pontos, com ${plural(j.erros, "erro", "erros")}`, recordeNovo: novo, recordeAntes: antes, unidade: ["ponto", "pontos"],
+    recomecar: iniciarLuas,
+    extra: `<p class="sub" style="margin-top:8px">${PLANETAS.map(p => { const l = LUAS.filter(x => x[1] === p.id).map(x => x[0]); return l.length ? `${esc(p.nome)}: ${esc(listaPt(l))}` : ""; }).filter(Boolean).join(". ")}.</p>` });
+}
+
+function iniciarTocaPlaneta() {
+  iniciarRondas({
+    id: "ss-toca", nome: "Sistema solar: toca no planeta", icone: "orbit", recomecar: iniciarTocaPlaneta,
+    gerar: () => baralhar(PERGUNTAS_PLANETAS).slice(0, RONDAS).map(([q, id]) => ({ q, id })),
+    html: r => `<h1 class="pergunta">${esc(r.q)}</h1><p class="sub pequeno">Toca no planeta.</p>
+      <div class="sistema-quadro">${svgSistemaSolar({ classe: "a-escolher" }).html}</div>`,
+    ligar: r => main.querySelectorAll(".sistema-svg .planeta").forEach(g => g.onclick = () => {
+      if (jogo.respondida) return;
+      const certo = g.dataset.id === r.id;
+      main.querySelector(`.sistema-svg .planeta[data-id="${r.id}"]`).classList.add("alvo");
+      if (!certo) g.classList.add("errado");
+      const p = PLANETAS.find(x => x.id === r.id);
+      respostaRonda(certo, { texto: `${esc(p.nome)}: ${esc(p.facto)}` });
+    }),
+    falha: r => `<li><p class="q">${esc(r.q)}</p><p class="a">${esc(PLANETAS.find(x => x.id === r.id).nome)}</p></li>`,
+  });
 }
