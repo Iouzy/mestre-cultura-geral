@@ -1032,3 +1032,54 @@ button.elemento:disabled { cursor: default; }
 /* Estatísticas do site (#/admin): tabelas largas deslizam de lado no telemóvel. */
 .tabela-rolar { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 12px; }
 .tabela-rolar .tabela th[scope="row"] { white-space: nowrap; }
+
+/* Jogos do dia (início) */
+.cartoes-dia { display: grid; gap: 10px; }
+.cartoes-dia .diario-cartao { margin-top: 0; }
+.diario-cartao.feito .diario-icone { background: var(--certo-fundo); color: var(--certo); }
+
+/* País mistério */
+.bandeira-mini { display: block; width: 28px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 3px; background: #111; border: 1px solid var(--linha-forte); flex: none; }
+.tentativas { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 6px; }
+.tentativa { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; border: 1px solid var(--linha-forte); border-radius: var(--r-m); }
+.tentativa.certa { border-color: var(--certo); background: var(--certo-fundo); }
+.t-nome { flex: 1; min-width: 0; }
+.t-viz { margin-left: 4px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--linha-forte); color: var(--grafite); font-size: var(--t-xs); }
+.t-info { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; color: var(--grafite); font-size: var(--t-sm); }
+.tentativa.certa .t-info { color: var(--certo); gap: 6px; }
+.t-km { min-width: 5.5em; text-align: right; color: var(--giz); }
+.t-rumo { display: grid; place-items: center; width: 24px; height: 24px; color: var(--giz); }
+.t-rumo .ico { transform: rotate(var(--rumo)); }
+.t-perto { min-width: 3.2em; text-align: right; font-weight: 600; }
+.t-perto.q1 { color: var(--errado); }
+.t-perto.q2 { color: #F29B4C; }
+.t-perto.q3 { color: var(--ouro); }
+.mapa-jogo-svg .pais.tentado.q1 { fill: rgba(240, 106, 95, .35); stroke: var(--errado); }
+.mapa-jogo-svg .pais.tentado.q2 { fill: rgba(242, 155, 76, .4); stroke: #F29B4C; }
+.mapa-jogo-svg .pais.tentado.q3 { fill: rgba(242, 179, 61, .45); stroke: var(--ouro); }
+.mapa-jogo-svg .pais.alvo.alvo { fill: var(--certo); stroke: #000; }
+.misterio-fim { display: flex; align-items: center; gap: 16px; margin-top: 20px; }
+.misterio-fim .bandeira-media { margin: 0; width: 72px; }
+@media (max-width: 480px) { .t-km { min-width: 0; } .tentativa { gap: 8px; padding: 6px 10px; } }
+
+/* Grelha do dia */
+.grelha { width: 100%; margin-top: 20px; border-collapse: separate; border-spacing: 6px; table-layout: fixed; }
+.grelha th { font-weight: 500; font-size: var(--t-xs); line-height: 1.3; color: var(--grafite); text-wrap: balance; padding: 4px; vertical-align: bottom; }
+.grelha thead td { width: 24%; }
+.grelha tbody th { text-align: left; vertical-align: middle; }
+.grelha td { padding: 0; }
+.casa { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; aspect-ratio: 1; padding: 4px;
+  border: 1px dashed var(--linha-forte); border-radius: var(--r-m); background: none; color: var(--giz); font: inherit; font-size: var(--t-xs); text-align: center; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere; }
+button.casa { cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+button.casa.sel { border: 2px solid var(--ouro); background: rgba(242, 179, 61, .08); }
+@media (hover: hover) { button.casa:hover:not(.sel) { border-color: var(--grafite); } }
+.casa.cheia { border-style: solid; border-color: var(--certo); background: var(--certo-fundo); }
+.casa.vazia-fim { border-style: solid; color: var(--grafite); }
+.casa.vazia-fim small { font-size: 11px; }
+
+/* Concelho mistério */
+.silhueta.pequena { height: min(28vh, 200px); margin: 10px 0 4px; }
+.mapa-concelho { display: block; width: 100%; max-width: 320px; height: auto; margin: 10px 0 4px; }
+.mapa-concelho .molduras rect { fill: none; stroke: var(--linha); }
+.mapa-concelho .todos { fill: #141414; stroke: #3D3D3D; stroke-width: .5; vector-effect: non-scaling-stroke; }
+.mapa-concelho .alvo { fill: var(--ouro); stroke: var(--ouro); stroke-width: 1; vector-effect: non-scaling-stroke; }

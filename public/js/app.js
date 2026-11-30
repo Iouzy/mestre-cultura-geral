@@ -176,7 +176,8 @@ function juntar(a, b) {
            mapaXp: juntarMapaXp(a.mapaXp, b.mapaXp),
            uso: juntarUso(a.uso, b.uso),
            recordes: juntarRecordes(a.recordes, b.recordes),
-           diario: (a.diario?.dia || "") >= (b.diario?.dia || "") ? a.diario : b.diario };
+           diario: (a.diario?.dia || "") >= (b.diario?.dia || "") ? a.diario : b.diario,
+           jogosDia: juntarJogosDia(a.jogosDia, b.jogosDia) };
 }
 function juntarDias(a = {}, b = {}) {
   const r = { ...a };
@@ -550,17 +551,13 @@ function ecraInicio() {
       </div>
     </section>
 
-    <a class="diario-cartao" href="#/diario">
-      <span class="diario-icone">${icone("calendar")}</span>
-      <span><b>Desafio do dia</b>
-        <span class="sub">${estado.diario?.dia === hoje()
-          ? `Já jogaste hoje: ${fmt(estado.diario.certas)} de ${fmt(estado.diario.total)}. Vê o placar.`
-          : "As mesmas 10 perguntas para toda a gente. Só uma tentativa."}</span></span>
-      ${icone("chevron")}
-    </a>
+    <section class="secao" aria-labelledby="h-dia">
+      <h2 id="h-dia">Todos os dias</h2>
+      <div class="cartoes-dia">${cartoesDoDia()}</div>
+    </section>
 
     <section class="secao" aria-labelledby="h-jogos">
-      <div class="secao-cabeca"><h2 id="h-jogos">Jogos de hoje</h2><a class="link" href="#/jogos">Ver todos os jogos</a></div>
+      <div class="secao-cabeca"><h2 id="h-jogos">Sugestões de hoje</h2><a class="link" href="#/jogos">Ver todos os jogos</a></div>
       <ul class="modos">${jogosEmDestaque().map(linhaJogo).join("")}</ul>
     </section>
 

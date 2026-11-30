@@ -5,7 +5,8 @@
 // =====================================================================
 
 const GRUPOS_JOGOS = [
-  { id: "relogio", nome: "Contra o relógio" },
+  { id: "dia", nome: "Todos os dias" },
+  { id: "relogio", nome: "Perguntas" },
   { id: "mapas", nome: "Mapas e bandeiras" },
   { id: "ciencias", nome: "Ciências e corpo" },
   { id: "pensar", nome: "Pensar" },
@@ -14,38 +15,52 @@ const GRUPOS_JOGOS = [
 
 // Catálogo. `areas`: áreas onde o jogo também aparece. `recorde`: chave em estado.recordes.
 // `abrir` corre quando se escolhe o jogo; `href` é para jogos que já têm página própria.
+// `hub`: entrada que junta vários jogos parecidos (abre em #/jogo/<id> com a lista deles).
+// `em`: o jogo está dentro desse hub e não aparece sozinho na página dos jogos.
+// `rota`: o jogo abre num link próprio (#/jogo/<id>), para se poder partilhar.
 const JOGOS = [
-  { id: "relampago", grupo: "relogio", icone: "timer", nome: "Relâmpago", desc: "Quantas acertas em 60 segundos?",
+  { id: "diario", grupo: "dia", icone: "calendar", nome: "Desafio do dia", desc: "As mesmas 10 perguntas para toda a gente, com placar do dia.",
+    href: "#/diario" },
+  { id: "pais-misterio", grupo: "dia", icone: "compass", nome: "País mistério", desc: "Um país por dia e seis tentativas. Cada tentativa diz a que distância estás e para que lado.",
+    rota: true, abrir: () => abrirPaisMisterio(), areas: ["geografia"] },
+  { id: "grelha", grupo: "dia", icone: "grid", nome: "Grelha do dia", desc: "Nove casas. Em cada uma, um país que cumpra a regra da linha e a da coluna.",
+    rota: true, abrir: () => abrirGrelha(), areas: ["geografia"] },
+
+  { id: "contra-relogio", grupo: "relogio", hub: true, icone: "timer", nome: "Contra o relógio", desc: "Relâmpago, Sobrevivência, Verdadeiro ou falso e Escada. Escolhe as regras." },
+  { id: "relampago", grupo: "relogio", em: "contra-relogio", icone: "timer", nome: "Relâmpago", desc: "Quantas acertas em 60 segundos?",
     abrir: () => iniciarQuiz(null, 100, "Relâmpago", { segundos: 60 }), recordeMarco: "relampago", unidade: ["certa", "certas"] },
-  { id: "sobrevivencia", grupo: "relogio", icone: "heart", nome: "Sobrevivência", desc: "Perguntas sem fim e três vidas. Cada erro tira uma.",
+  { id: "sobrevivencia", grupo: "relogio", em: "contra-relogio", icone: "heart", nome: "Sobrevivência", desc: "Perguntas sem fim e três vidas. Cada erro tira uma.",
     abrir: () => iniciarSobrevivencia(), recorde: "sobrevivencia", unidade: ["certa", "certas"] },
-  { id: "verdadeiro", grupo: "relogio", icone: "toggle", nome: "Verdadeiro ou falso", desc: "Uma frase de cada vez: certa ou errada? 60 segundos.",
+  { id: "verdadeiro", grupo: "relogio", em: "contra-relogio", icone: "toggle", nome: "Verdadeiro ou falso", desc: "Uma frase de cada vez: certa ou errada? 60 segundos.",
     abrir: () => iniciarVerdadeiro(), recorde: "verdadeiro", unidade: ["certa", "certas"] },
-  { id: "escada", grupo: "relogio", icone: "stairs", nome: "Escada", desc: "15 degraus, cada vez mais difíceis. Erras e voltas ao último patamar seguro.",
+  { id: "escada", grupo: "relogio", em: "contra-relogio", icone: "stairs", nome: "Escada", desc: "15 degraus, cada vez mais difíceis. Erras e voltas ao último patamar seguro.",
     abrir: () => iniciarEscada(), recorde: "escada", unidade: ["degrau", "degraus"] },
   { id: "mistura", grupo: "relogio", icone: "shuffle", nome: "Mistura de tudo", desc: "20 perguntas de todas as áreas.",
     abrir: () => iniciarQuiz(null, 20, "Mistura de tudo", { misturar: true }) },
 
   { id: "mapa", grupo: "mapas", icone: "map", nome: "Mapa do mundo", desc: "Escreve os países, distritos e concelhos e vê-os acender no mapa.",
     href: "#/mapa", areas: ["geografia", "portugal"] },
-  { id: "onde-fica", grupo: "mapas", icone: "map-pin", nome: "Onde fica?", desc: "Aparece o nome de um país e tocas nele no mapa.",
+  { id: "no-mapa", grupo: "mapas", hub: true, icone: "map-pin", nome: "Países no mapa", desc: "Toca no país, põe o pin na capital ou escreve a capital do país que acende." },
+  { id: "onde-fica", grupo: "mapas", em: "no-mapa", icone: "map-pin", nome: "Onde fica?", desc: "Aparece o nome de um país e tocas nele no mapa.",
     abrir: () => iniciarOndeFica(), areas: ["geografia"] },
   { id: "silhuetas", grupo: "mapas", icone: "shapes", nome: "Silhuetas", desc: "Só o contorno do país, sem mapa à volta. Qual é?",
     abrir: () => iniciarSilhuetas(), recorde: "silhuetas", unidade: ["certa", "certas"], areas: ["geografia"] },
-  { id: "bandeira-aparecer", grupo: "mapas", icone: "eye", nome: "Bandeira a aparecer", desc: "A bandeira destapa-se aos bocados. Quanto mais cedo acertares, mais pontos.",
+  { id: "jogar-bandeiras", grupo: "mapas", hub: true, icone: "flag", nome: "Bandeiras", desc: "De que país é a bandeira? Qual é a certa entre quatro parecidas? E aos bocados?" },
+  { id: "bandeira-aparecer", grupo: "mapas", em: "jogar-bandeiras", icone: "eye", nome: "Bandeira a aparecer", desc: "A bandeira destapa-se aos bocados. Quanto mais cedo acertares, mais pontos.",
     abrir: () => iniciarBandeiraAparecer(), recorde: "bandeira-aparecer", unidade: ["ponto", "pontos"], areas: ["geografia"] },
-  { id: "bandeira-errada", grupo: "mapas", icone: "flag", nome: "Bandeira certa", desc: "Quatro bandeiras parecidas. Qual é a do país?",
+  { id: "bandeira-errada", grupo: "mapas", em: "jogar-bandeiras", icone: "flag", nome: "Bandeira certa", desc: "Quatro bandeiras parecidas. Qual é a do país?",
     abrir: () => iniciarBandeiraErrada(), recorde: "bandeira-errada", unidade: ["certa", "certas"], areas: ["geografia"] },
-  { id: "bandeiras", grupo: "mapas", icone: "flag", nome: "Bandeiras do mundo", desc: "De que país é esta bandeira?",
+  { id: "bandeiras", grupo: "mapas", em: "jogar-bandeiras", icone: "flag", nome: "Bandeiras do mundo", desc: "De que país é esta bandeira?",
     abrir: () => iniciarBandeiras(), areas: ["geografia"] },
 
-  { id: "capitais-mapa", grupo: "mapas", icone: "landmark", nome: "Capitais no mapa", desc: "Um país acende no mapa e escreves a capital.",
+  { id: "capitais-mapa", grupo: "mapas", em: "no-mapa", icone: "landmark", nome: "Capitais no mapa", desc: "Um país acende no mapa e escreves a capital.",
     abrir: () => iniciarCapitaisMapa(), areas: ["geografia"] },
-  { id: "pin", grupo: "mapas", icone: "map-pin", nome: "Pin no mapa", desc: "Toca no mapa onde achas que fica a capital. Os pontos dependem dos km.",
+  { id: "pin", grupo: "mapas", em: "no-mapa", icone: "map-pin", nome: "Pin no mapa", desc: "Toca no mapa onde achas que fica a capital. Os pontos dependem dos km.",
     abrir: () => iniciarPin(), areas: ["geografia"] },
-  { id: "vizinhos", grupo: "mapas", icone: "users", nome: "Vizinhos", desc: "Escreve todos os países que fazem fronteira com este.",
+  { id: "fronteiras", grupo: "mapas", hub: true, icone: "route", nome: "Fronteiras", desc: "Escreve os vizinhos de um país ou vai de um país a outro só por fronteiras." },
+  { id: "vizinhos", grupo: "mapas", em: "fronteiras", icone: "users", nome: "Vizinhos", desc: "Escreve todos os países que fazem fronteira com este.",
     abrir: () => iniciarVizinhos(), recorde: "vizinhos", unidade: ["ponto", "pontos"], areas: ["geografia"] },
-  { id: "de-a-a-b", grupo: "mapas", icone: "route", nome: "De A a B", desc: "Vai de um país ao outro passando só por países vizinhos.",
+  { id: "de-a-a-b", grupo: "mapas", em: "fronteiras", icone: "route", nome: "De A a B", desc: "Vai de um país ao outro passando só por países vizinhos.",
     abrir: () => iniciarDeAaB(), recorde: "de-a-a-b", unidade: ["ponto", "pontos"], areas: ["geografia"] },
   { id: "distancias", grupo: "mapas", icone: "ruler", nome: "Distâncias", desc: "Quantos km entre Lisboa e Tóquio? Quanto mais perto, mais pontos.",
     abrir: () => iniciarDistancias(), recorde: "distancias", unidade: ["ponto", "pontos"], areas: ["geografia"] },
@@ -65,15 +80,19 @@ const JOGOS = [
     abrir: () => ecraMaisMenos(), areas: ["geografia", "historia"] },
   { id: "ordenar", grupo: "pensar", icone: "list-ordered", nome: "Ordenar", desc: "Põe cinco coisas pela ordem certa: datas, países, planetas, reis…",
     abrir: () => iniciarOrdenar(), recorde: "ordenar", unidade: ["ponto", "pontos"], areas: ["historia"] },
-  { id: "pares", grupo: "pensar", icone: "link", nome: "Liga os pares", desc: "Países e capitais, livros e autores, deuses gregos e romanos…",
+  { id: "ligar", grupo: "pensar", hub: true, icone: "link", nome: "Liga os pares", desc: "Países e capitais, livros e autores, deuses gregos e romanos. Também só de Portugal." },
+  { id: "pares", grupo: "pensar", em: "ligar", icone: "link", nome: "Liga os pares", desc: "Países e capitais, livros e autores, deuses gregos e romanos…",
     abrir: () => iniciarPares(), recorde: "pares", unidade: ["ponto", "pontos"] },
-  { id: "pistas", grupo: "pensar", icone: "search", nome: "Pistas", desc: "Adivinha o país com o menor número de pistas.",
+  { id: "pares-portugal", grupo: "pensar", em: "ligar", icone: "flag", nome: "Liga os pares: Portugal", desc: "Gentílicos, reis e cognomes, monumentos, comida e rios.",
+    abrir: () => iniciarPares("portugal"), recorde: "pares-portugal", unidade: ["ponto", "pontos"], areas: ["portugal"] },
+  { id: "adivinha", grupo: "pensar", hub: true, icone: "search", nome: "Pistas", desc: "Adivinha o país, ou o concelho português, com o menor número de pistas." },
+  { id: "pistas", grupo: "pensar", em: "adivinha", icone: "search", nome: "Que país é?", desc: "Adivinha o país com o menor número de pistas.",
     abrir: () => iniciarPistas(), recorde: "pistas", unidade: ["ponto", "pontos"], areas: ["geografia"] },
+  { id: "concelho-misterio", grupo: "pensar", em: "adivinha", icone: "map-pin", nome: "Concelho mistério", desc: "Um dos concelhos de Portugal: a silhueta, o distrito, o gentílico… Quantas pistas precisas?",
+    abrir: () => iniciarConcelho(), recorde: "concelho-misterio", unidade: ["ponto", "pontos"], areas: ["portugal"] },
   { id: "linha-tempo", grupo: "pensar", icone: "history", nome: "Linha do tempo", desc: "Em que ano foi? Quanto mais perto, mais pontos.",
     abrir: () => iniciarLinhaTempo(), recorde: "linha-tempo", unidade: ["ponto", "pontos"], areas: ["historia", "portugal"] },
 
-  { id: "diario", grupo: "amigos", icone: "calendar", nome: "Desafio do dia", desc: "As mesmas 10 perguntas para toda a gente, com placar do dia.",
-    href: "#/diario" },
   { id: "duelo", grupo: "amigos", icone: "zap", nome: "Duelo em direto", desc: "As mesmas perguntas ao mesmo tempo em telemóveis diferentes. Quem acertar primeiro ganha o ponto.",
     href: "#/duelo" },
   { id: "festa", grupo: "amigos", icone: "party", nome: "Modo festa", desc: "Um telemóvel passa de mão em mão. Até 6 jogadores, para jantares e viagens.",
@@ -147,7 +166,7 @@ function topoJogo({ progresso = 0, contador = "", contexto = "", icone: ic = "pl
 
 // Ecrã de fim comum a todos os jogos.
 function fimDeJogo({ nome, titulo: t, numero, legenda, recordeNovo = false, recordeAntes = 0, unidade = null,
-                     recomecar, extra = "", erros = "" }) {
+                     recomecar, extra = "", erros = "", rotuloDenovo = "Jogar outra vez" }) {
   const j = jogo || {};
   sairJogo();
   verificarConquistas({ silencioso: true, destino: j });
@@ -166,7 +185,7 @@ function fimDeJogo({ nome, titulo: t, numero, legenda, recordeNovo = false, reco
       ${extra}
       ${blocoConquistas(s)}
       <div class="botoes">
-        <button class="btn principal grande" type="button" id="denovo">${icone("rotate")}Jogar outra vez</button>
+        <button class="btn principal grande" type="button" id="denovo">${icone("rotate")}${esc(rotuloDenovo)}</button>
         <a class="btn grande" href="#/jogos">Outros jogos</a>
       </div>
       ${blocoNovasConquistas(j.conquistasNovas)}
@@ -178,11 +197,14 @@ function fimDeJogo({ nome, titulo: t, numero, legenda, recordeNovo = false, reco
 }
 
 // ---------- Página dos jogos ----------
+const filhosDe = id => JOGOS.filter(j => j.em === id);
 function linhaJogo(j) {
-  const rec = textoRecorde(j);
-  const conteudo = `${icone(j.icone)}<span><b>${esc(j.nome)}</b><span>${esc(j.desc)}</span>${rec ? `<span class="recorde">${icone("trophy")}${esc(rec)}</span>` : ""}</span>`;
-  return j.href ? `<li><a class="modo" href="${j.href}">${conteudo}</a></li>`
-                : `<li><button class="modo" type="button" data-jogo="${j.id}">${conteudo}</button></li>`;
+  const rec = j.hub ? "" : textoRecorde(j);
+  const info = j.hub ? `<span class="recorde">${icone("layers")}${plural(filhosDe(j.id).length, "jogo", "jogos")}</span>` : rec ? `<span class="recorde">${icone("trophy")}${esc(rec)}</span>` : "";
+  const conteudo = `${icone(j.icone)}<span><b>${esc(j.nome)}</b><span>${esc(j.desc)}</span>${info}</span>`;
+  const href = j.href || (j.hub || j.rota ? `#/jogo/${j.id}` : "");
+  return href ? `<li><a class="modo" href="${href}">${conteudo}</a></li>`
+              : `<li><button class="modo" type="button" data-jogo="${j.id}">${conteudo}</button></li>`;
 }
 function ligarJogos(raiz = main) {
   raiz.querySelectorAll("[data-jogo]").forEach(b => b.onclick = () => JOGO_POR_ID.get(b.dataset.jogo).abrir());
@@ -193,13 +215,13 @@ function ecraJogos(grupo = "") {
   const grupos = grupo ? GRUPOS_JOGOS.filter(g => g.id === grupo) : GRUPOS_JOGOS;
   render(`
     <h1 class="titulo">Jogos</h1>
-    <p class="sub">${plural(JOGOS.length, "jogo", "jogos")} para treinar de outras maneiras. Todos dão XP e contam para o ranking.</p>
+    <p class="sub">${plural(JOGOS.filter(j => !j.hub).length, "jogo", "jogos")} para treinar de outras maneiras. Todos dão XP e contam para o ranking.</p>
     <nav class="filtros" aria-label="Grupos de jogos">
       <a class="filtro" href="#/jogos" ${!grupo ? `aria-current="page"` : ""}>Todos</a>
       ${GRUPOS_JOGOS.map(g => `<a class="filtro" href="#/jogos/${g.id}" ${grupo === g.id ? `aria-current="page"` : ""}>${esc(g.nome)}</a>`).join("")}
     </nav>
     ${grupos.map(g => {
-      const lista = JOGOS.filter(j => j.grupo === g.id);
+      const lista = JOGOS.filter(j => j.grupo === g.id && !j.em);
       return lista.length ? `<section class="secao" aria-labelledby="g-${g.id}">
         <h2 id="g-${g.id}">${esc(g.nome)}</h2>
         <ul class="modos">${lista.map(linhaJogo).join("")}</ul>
@@ -211,13 +233,24 @@ function ecraJogos(grupo = "") {
 function abrirJogo(id) {
   const j = JOGO_POR_ID.get(id);
   if (!j) return ecraNaoEncontrado();
+  if (j.hub) return ecraHub(j);
   if (j.href) { location.replace(j.href); return; }
   j.abrir();
 }
 
+// Página de um grupo de jogos parecidos (Contra o relógio, Bandeiras…).
+function ecraHub(h) {
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], [h.nome]])}
+    <h1 class="titulo">${esc(h.nome)}</h1>
+    <p class="sub">${esc(h.desc)}</p>
+    <ul class="modos" style="margin-top:24px">${filhosDe(h.id).map(linhaJogo).join("")}</ul>`, { titulo: h.nome });
+  ligarJogos();
+}
+
 // Três jogos em destaque no início: mudam todos os dias.
 function jogosEmDestaque() {
-  const lista = JOGOS.filter(j => !["mistura", "desafiar", "diario"].includes(j.id));
+  const lista = JOGOS.filter(j => !j.hub && j.grupo !== "dia" && !["mistura", "desafiar"].includes(j.id));
   const dia = Math.floor(Date.now() / DIA);
   const r = [];
   for (let k = 0; r.length < Math.min(3, lista.length); k++) {
@@ -1151,10 +1184,11 @@ function iniciarOrdenar() {
 //  Liga os pares: 5 de um lado, 5 do outro. Toca num e depois no par.
 // =====================================================================
 const FONTES_PARES_FORA = new Set(["bandeiras", "jogadores-equipa", "anos", "olimpicos", "mundiais"]);
-function iniciarPares() {
+function iniciarPares(cat = null) {
   iniciarRondas({
-    id: "pares", nome: "Liga os pares", icone: "link", pontos: true, xp: 8,
-    gerar: () => baralhar(TABELAS.filter(t => !FONTES_PARES_FORA.has(t.id) && new Set(t.itens.map(i => i[1])).size >= 5)).slice(0, 5).map(t => {
+    id: cat ? `pares-${cat}` : "pares", nome: cat ? `Liga os pares: ${CATEGORIAS[cat].nome}` : "Liga os pares", icone: "link", pontos: true, xp: 8,
+    recomecar: () => iniciarPares(cat),
+    gerar: () => baralhar(TABELAS.filter(t => !FONTES_PARES_FORA.has(t.id) && (!cat || t.cat === cat) && new Set(t.itens.map(i => i[1])).size >= 5)).slice(0, 5).map(t => {
       const usados = new Set(), pares = [];
       for (const [a, b] of baralhar(t.itens)) { if (usados.has(b) || usados.has(a)) continue; usados.add(a); usados.add(b); pares.push([a, b]); if (pares.length === 5) break; }
       return { t, pares, direita: baralhar(pares.map(p => p[1])) };
