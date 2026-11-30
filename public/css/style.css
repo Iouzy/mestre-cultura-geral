@@ -36,7 +36,7 @@
   /* Espaço */
   --gutter: clamp(16px, 4vw, 32px);
   --coluna: 44rem;
-  --coluna-larga: 100rem;
+  --coluna-larga: 76rem;
 
   --curva-saida: cubic-bezier(.23, 1, .32, 1);     /* ease-out forte */
   --curva-movimento: cubic-bezier(.65, 0, .35, 1); /* ease-in-out */
@@ -797,9 +797,6 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
   .inicio .indice .mini-gravura { width: 72px; }
   .inicio .indice .nome { font-size: var(--t-base); }
   .como-secao .como { max-width: none; grid-template-columns: repeat(4, 1fr); gap: 32px; }
-}
-@media (min-width: 1440px) {
-  .inicio .indice { grid-template-columns: repeat(3, 1fr); }
 }
 .filtro {
   flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 99px;
