@@ -202,9 +202,9 @@ function ecraJogos(grupo = "") {
       const lista = JOGOS.filter(j => j.grupo === g.id);
       return lista.length ? `<section class="secao" aria-labelledby="g-${g.id}">
         <h2 id="g-${g.id}">${esc(g.nome)}</h2>
-        <ul class="modos">${lista.map(linhaJogo).join("")}</ul>
+        <ul class="modos grelha-jogos">${lista.map(linhaJogo).join("")}</ul>
       </section>` : "";
-    }).join("")}`, { titulo: "Jogos" });
+    }).join("")}`, { titulo: "Jogos", largo: true });
   ligarJogos();
 }
 

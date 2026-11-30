@@ -36,6 +36,7 @@
   /* Espaço */
   --gutter: clamp(16px, 4vw, 32px);
   --coluna: 44rem;
+  --coluna-larga: 76rem;
 
   --curva-saida: cubic-bezier(.23, 1, .32, 1);     /* ease-out forte */
   --curva-movimento: cubic-bezier(.65, 0, .35, 1); /* ease-in-out */
@@ -83,7 +84,7 @@ main:focus-visible, h1:focus-visible, h2:focus-visible { outline: none; }
 .topo {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap;
-  padding: 10px var(--gutter);
+  padding: 10px max(var(--gutter), (100% - var(--coluna-larga)) / 2);
   padding-top: max(10px, env(safe-area-inset-top));
   background: rgba(0, 0, 0, .86);
   backdrop-filter: saturate(140%) blur(10px);
@@ -108,6 +109,7 @@ main:focus-visible, h1:focus-visible, h2:focus-visible { outline: none; }
 
 /* ---------- Estrutura ---------- */
 main { flex: 1; min-height: 100vh; min-height: 100dvh; width: 100%; max-width: calc(var(--coluna) + 2 * var(--gutter)); margin: 0 auto; padding: 40px var(--gutter) 64px; }
+main.largo { max-width: calc(var(--coluna-larga) + 2 * var(--gutter)); }
 .rodape {
   display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: center; align-items: center;
   padding: 20px var(--gutter) max(24px, env(safe-area-inset-bottom));
@@ -728,8 +730,55 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 .modo .recorde .ico { width: 14px; height: 14px; margin: 0; color: var(--ouro); }
 .secao-cabeca { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .secao-cabeca .link { font-size: var(--t-sm); }
-.filtros { display: flex; gap: 8px; overflow-x: auto; margin: 24px calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter) 4px; scrollbar-width: none; }
+/* No telemóvel os filtros deslizam de lado (com um esbatido a mostrar que há mais);
+   com espaço, partem linha e ficam todos à vista. */
+.filtros {
+  display: flex; gap: 8px; overflow-x: auto; margin: 24px calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter) 4px; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
 .filtros::-webkit-scrollbar { display: none; }
+@media (min-width: 640px) {
+  .filtros { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding: 0; -webkit-mask-image: none; mask-image: none; }
+}
+
+/* Jogos em grelha de cartões quando há largura */
+@media (min-width: 720px) {
+  .modos.grelha-jogos { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 12px; border-top: 0; }
+  .modos.grelha-jogos li { border: 0; display: flex; }
+  .modos.grelha-jogos .modo {
+    height: 100%; padding: 18px; border: 1px solid var(--linha); border-radius: var(--r-l);
+    transition: background-color .15s ease, border-color .15s ease;
+  }
+  .modos.grelha-jogos .modo:hover { border-color: var(--linha-forte); }
+}
+
+/* ---------- Início: duas colunas em ecrãs largos ---------- */
+/* No telemóvel: arranque, depois "hoje" (desafio, jogos, facto) e só depois as áreas. */
+@media (max-width: 1023.98px) {
+  .inicio { display: flex; flex-direction: column; }
+  .inicio-principal { display: contents; }
+  .inicio-lado { order: 1; }
+  .areas-secao { order: 2; }
+}
+@media (min-width: 1024px) {
+  .inicio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem); gap: 64px; align-items: start; }
+  .inicio .arranque .titulo { font-size: var(--t-2xl); }
+  .inicio-lado { padding-left: 32px; border-left: 1px solid var(--linha); }
+  .inicio-lado .diario-cartao { margin-top: 0; }
+  .inicio-lado .secao { margin-top: 40px; }
+  .inicio-lado .secao > h2, .inicio-lado .secao-cabeca h2 { font-size: var(--t-md); }
+  .inicio-lado .secao-cabeca { margin-bottom: 8px; }
+  .inicio-lado .facto-dia { margin-top: 40px; padding: 0; border: 0; }
+  .inicio-lado .facto-dia .frase { font-size: var(--t-md); }
+  .inicio-lado .facto-gravura { aspect-ratio: 16 / 7; margin-bottom: 20px; }
+  .inicio-lado .aviso { margin-top: 28px; }
+  .inicio .indice { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .inicio .indice a { grid-template-columns: 72px 1fr auto; column-gap: 14px; }
+  .inicio .indice .mini-gravura { width: 72px; }
+  .inicio .indice .nome { font-size: var(--t-base); }
+  .como-secao .como { max-width: none; grid-template-columns: repeat(4, 1fr); gap: 32px; }
+}
 .filtro {
   flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 99px;
   border: 1px solid var(--linha-forte); color: var(--grafite); font-size: var(--t-sm); text-decoration: none; white-space: nowrap;
