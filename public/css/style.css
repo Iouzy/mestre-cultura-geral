@@ -834,3 +834,44 @@ body.modo-mapa main { max-width: calc(72rem + 2 * var(--gutter)); }
 .mapa-jogo-svg .pais.errado { fill: var(--errado-fundo); stroke: var(--errado); }
 .mapa-jogo-svg .pais.certo { fill: rgba(242, 179, 61, .35); stroke: var(--ouro); }
 .mapa-jogo-svg .pais.marcado { fill: #262626; stroke: var(--giz); stroke-width: 1.2; }
+
+/* Escreve todos */
+.escrever-barra { margin-top: 16px; }
+.lista-ordem { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 8px; }
+.lista-ordem li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 1px solid var(--linha); border-radius: var(--r-m); color: var(--grafite); }
+.lista-ordem .num { width: 1.6em; font-size: var(--t-xs); color: var(--grafite); font-variant-numeric: tabular-nums; }
+.lista-ordem li.achado { border-color: var(--ouro); color: var(--giz); background: rgba(242, 179, 61, .08); }
+.lista-achados { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.lista-achados li { padding: 8px 14px; border-radius: 99px; border: 1px solid var(--ouro); background: rgba(242, 179, 61, .08); font-size: var(--t-sm); }
+.lista-achados li.novo, .lista-ordem li.novo { animation: acende .6s var(--curva-saida); }
+@keyframes acende { from { background: rgba(242, 179, 61, .45); transform: scale(1.04); } }
+.faltaram { color: var(--errado); line-height: 1.7; }
+#esc-dica.erro { color: var(--errado); }
+
+/* Tabela periódica: preto e branco, com o dourado para o que acertas */
+.tabela-scroll { overflow-x: auto; margin: 16px calc(-1 * var(--gutter)) 0; padding: 0 var(--gutter) 8px; }
+.tabela-periodica { display: grid; grid-template-columns: repeat(18, minmax(38px, 1fr)); grid-template-rows: repeat(7, auto) 14px repeat(2, auto); gap: 3px; min-width: 720px; }
+.elemento {
+  position: relative; aspect-ratio: 1 / 1.08; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px;
+  border: 1px solid #3A3A3A; border-radius: 4px; background: var(--preto); color: var(--giz); font: inherit; min-width: 0; overflow: hidden;
+  transition: background-color .4s var(--curva-saida), border-color .3s ease;
+}
+.elemento .z { position: absolute; top: 2px; left: 4px; font-size: 9px; color: var(--grafite); font-variant-numeric: tabular-nums; }
+.elemento .sim { font-family: var(--serif); font-size: clamp(13px, 1.6vw, 17px); line-height: 1; margin-top: 6px; }
+.elemento .nome-item { font-size: 7.5px; line-height: 1.1; color: var(--grafite); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.elemento.achado { border-color: var(--ouro); background: rgba(242, 179, 61, .14); }
+.elemento.achado .nome-item { color: var(--giz); }
+.elemento.novo { animation: acende .6s var(--curva-saida); }
+.elemento.faltou { border-color: rgba(240, 106, 95, .6); }
+.elemento.faltou .sim { color: var(--errado); }
+.elemento.alvo { border-color: var(--ouro); background: rgba(242, 179, 61, .35); }
+.elemento.errado { border-color: var(--errado); background: var(--errado-fundo); }
+button.elemento { cursor: pointer; }
+button.elemento:disabled { cursor: default; }
+@media (hover: hover) { button.elemento:not(:disabled):hover { border-color: var(--giz); background: #1A1A1A; } }
+.marca-f { display: grid; place-items: center; font-size: 8px; color: var(--grafite); border: 1px dashed #3A3A3A; border-radius: 4px; }
+.simbolo-grande {
+  position: relative; width: 104px; height: 112px; display: grid; place-items: center; margin-top: 12px;
+  border: 1px solid var(--giz); border-radius: 8px; font-family: var(--serif); font-size: 44px;
+}
+.simbolo-grande .z { position: absolute; top: 6px; left: 9px; font-family: var(--sans); font-size: var(--t-xs); color: var(--grafite); }

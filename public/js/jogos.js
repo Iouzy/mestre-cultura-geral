@@ -39,6 +39,11 @@ const JOGOS = [
   { id: "bandeiras", grupo: "mapas", icone: "flag", nome: "Bandeiras do mundo", desc: "De que país é esta bandeira?",
     abrir: () => iniciarBandeiras(), areas: ["geografia"] },
 
+  { id: "tabela", grupo: "ciencias", icone: "atom", nome: "Tabela periódica", desc: "Escreve os 118 elementos, encontra-os na tabela e aprende os símbolos.",
+    abrir: () => ecraTabela(), areas: ["ciencias"] },
+  { id: "escreve", grupo: "pensar", icone: "keyboard", nome: "Escreve todos", desc: "Os planetas, os reis de Portugal, os países da UE… Quantos sabes de cor?",
+    abrir: () => ecraEscreveTodos(), areas: ["portugal", "historia", "mitologia"] },
+
   { id: "diario", grupo: "amigos", icone: "calendar", nome: "Desafio do dia", desc: "As mesmas 10 perguntas para toda a gente, com placar do dia.",
     href: "#/diario" },
   { id: "desafiar", grupo: "amigos", icone: "swords", nome: "Desafiar um amigo", desc: "Cria um link com 10 perguntas e vê quem sabe mais.",
@@ -696,3 +701,222 @@ const nomeComArtigo = c => {
   const m = de.match(/^d([oa]s?) /);
   return m ? `${m[1]} ${n}` : n;
 };
+
+// =====================================================================
+//  Escreve todos: uma lista (planetas, reis, países da UE…) ou a tabela
+//  periódica inteira. Como o mapa: cada nome certo acende e, por semana,
+//  cada nome só dá XP uma vez.
+// =====================================================================
+// Sem acentos primeiro (o \b do JavaScript não conhece letras acentuadas), depois sem "D.", "Dom", artigos…
+const semAcentos = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const normLista = s => normPais(semAcentos(s).replace(/\b(d|dom|dona|rei|rainha|o|a|os|as)\b\.?\s/g, " "));
+const ROMANOS = ["", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+const normRei = s => normLista(String(s).replace(/\b(10|[1-9])\b/g, n => ROMANOS[+n]));
+// Itens de uma lista: [{ nome, normas: [...] }]
+function itensDaLista(l) {
+  if (l.tabela) return ELEMENTOS.map(([z, sim, nome, ...outros]) => ({ id: z, nome, sim, normas: [nome, ...outros].map(normLista) }));
+  if (l.paises) return l.itens.map(c => ({ id: c, nome: nomePais(c), normas: [...INDICE_PAISES].filter(([, x]) => x === c).map(([n]) => n) }));
+  const norm = l.reis ? normRei : normLista;
+  return l.itens.map(([nome, ...outros], k) => ({ id: k, nome, normas: [...new Set([nome, ...outros].map(norm))] }));
+}
+const LISTA_TABELA = { id: "tabela", nome: "Tabela periódica: os 118 elementos", cat: "ciencias", icone: "atom", tabela: true };
+
+function ecraEscreveTodos() {
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], ["Escreve todos"]])}
+    <h1 class="titulo">Escreve todos</h1>
+    <p class="sub">Escolhe uma lista e escreve todos os nomes que souberes. Cada um que acertas acende. Não precisas de acentos nem de maiúsculas.</p>
+    <ul class="modos" style="margin-top:24px">${LISTAS.map(l => {
+      const rec = recordeDeJogo(`escreve:${l.id}`);
+      return `<li><button class="modo" type="button" data-lista="${l.id}">${icone(l.icone)}<span><b>${esc(l.nome)}</b><span>${plural(l.itens.length, "nome", "nomes")}${l.ordem ? ", por ordem" : ""}</span>${rec ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(rec)} de ${fmt(l.itens.length)}</span>` : ""}</span></button></li>`;
+    }).join("")}</ul>`, { titulo: "Escreve todos" });
+  main.querySelectorAll("[data-lista]").forEach(b => b.onclick = () => iniciarEscreve(LISTAS.find(l => l.id === b.dataset.lista)));
+}
+
+function iniciarEscreve(l) {
+  const itens = itensDaLista(l);
+  const indice = new Map();
+  itens.forEach(it => it.normas.forEach(n => { if (n && !indice.has(n)) indice.set(n, it); }));
+  const j = novoJogo({ nome: l.nome, lista: l, itens, indice, achados: new Set(), desde: Date.now(), xpGanho: 0, repetidos: 0 });
+  j.terminar = () => terminarEscreve(false);
+  const norm = l.reis ? normRei : normLista;
+  render(`
+    ${topoJogo({ progresso: 0, contador: `<span id="esc-conta">0 de ${fmt(itens.length)}</span>`, contexto: "Escreve todos", icone: "keyboard" })}
+    <h1 class="titulo" style="margin-top:16px">${esc(l.nome)}</h1>
+    <div class="mapa-barra escrever-barra">
+      <label class="so-leitor" for="esc-entrada">Escreve um nome</label>
+      <input class="entrada" id="esc-entrada" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="${l.tabela ? "Escreve um elemento…" : "Escreve um nome…"}">
+      <span class="mapa-relogio num" id="esc-relogio">${icone("timer")}<span>0:00</span></span>
+      <button class="btn" type="button" id="esc-desistir">Desistir</button>
+    </div>
+    <p class="mapa-dica" id="esc-dica" aria-live="polite"></p>
+    <div id="esc-quadro">${l.tabela ? tabelaPeriodicaHtml() : listaHtml(l, itens)}</div>`, { titulo: l.nome, sessao: true, foco: true });
+  document.getElementById("sair").onclick = () => terminarEscreve(false);
+  document.getElementById("esc-desistir").onclick = () => terminarEscreve(false);
+  const entrada = document.getElementById("esc-entrada");
+  entrada.focus({ preventScroll: true });
+  j.timer = setInterval(() => {
+    const el = document.querySelector("#esc-relogio span");
+    if (el && jogo === j) el.textContent = fmtRelogio(Date.now() - j.desde);
+  }, 500);
+  entrada.addEventListener("input", () => {
+    clearTimeout(j.espera);
+    const v = norm(entrada.value);
+    if (!v) return;
+    const it = indice.get(v);
+    // Pode estar a meio de outro nome (ex.: "Sancho I" → "Sancho II"): espera um pouco.
+    const aMeio = [...indice.keys()].some(n => n !== v && n.startsWith(v) && !j.achados.has(indice.get(n).id));
+    if (it && !j.achados.has(it.id)) {
+      if (aMeio) j.espera = setTimeout(() => acertarEscreve(it), 900);
+      else acertarEscreve(it);
+    } else if (it) j.espera = setTimeout(() => { dicaEscreve(`Já escreveste ${it.nome}.`); entrada.value = ""; }, 700);
+  });
+  entrada.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    clearTimeout(j.espera);
+    const it = indice.get(norm(entrada.value));
+    if (it && !j.achados.has(it.id)) acertarEscreve(it);
+    else if (it) { dicaEscreve(`Já escreveste ${it.nome}.`); entrada.value = ""; }
+    else if (entrada.value.trim()) { dicaEscreve("Não está na lista. Verifica a ortografia.", true); abanarEl(entrada); }
+  });
+}
+function dicaEscreve(texto, erro = false) {
+  const el = document.getElementById("esc-dica");
+  if (!el) return;
+  el.textContent = texto;
+  el.classList.toggle("erro", erro);
+}
+function acertarEscreve(it) {
+  const j = jogo;
+  if (!j || j.acabou || j.achados.has(it.id)) return;
+  j.achados.add(it.id);
+  j.certas = j.feitas = j.achados.size;
+  const chave = `lista:${j.lista.id}:${it.id}`;
+  if (xpMapaLivre(chave)) { gastarXpMapa(chave); ganharXpJogo(2); j.xpGanho += 2; } else j.repetidos++;
+  const entrada = document.getElementById("esc-entrada");
+  entrada.value = "";
+  dicaEscreve("");
+  const el = document.querySelector(`#esc-quadro [data-id="${it.id}"]`);
+  if (el) {
+    el.classList.add("achado", "novo");
+    const nome = el.querySelector(".nome-item");
+    if (nome) nome.textContent = it.nome;
+    if (!j.lista.tabela && !j.lista.ordem) document.getElementById("esc-achados").insertAdjacentHTML("beforeend", `<li class="novo">${esc(it.nome)}</li>`);
+  } else if (!j.lista.tabela) document.getElementById("esc-achados")?.insertAdjacentHTML("beforeend", `<li class="novo">${esc(it.nome)}</li>`);
+  const total = j.itens.length;
+  document.getElementById("esc-conta").textContent = `${fmt(j.achados.size)} de ${fmt(total)}`;
+  const b = document.querySelector(".quiz-barra > i");
+  if (b) b.style.width = `${j.achados.size / total * 100}%`;
+  const falta = document.getElementById("esc-faltam");
+  if (falta) falta.textContent = total - j.achados.size ? `Faltam ${fmt(total - j.achados.size)}.` : "";
+  anunciar(`${it.nome}. ${j.achados.size} de ${total}.`);
+  if (j.achados.size === total) terminarEscreve(true);
+}
+function terminarEscreve(completo) {
+  const j = jogo;
+  if (!j || j.acabou) return;
+  j.acabou = true;
+  const l = j.lista, total = j.itens.length, n = j.achados.size;
+  const tempo = Date.now() - j.desde;
+  let bonus = 0;
+  if (completo) {
+    const chave = `lista-bonus:${l.id}`;
+    if (xpMapaLivre(chave)) { gastarXpMapa(chave); bonus = Math.min(50, 10 + total); ganharXpJogo(bonus, 0); }
+  }
+  const chaveRec = `escreve:${l.id}`;
+  const antes = recordeDeJogo(chaveRec);
+  const novo = guardarRecorde(chaveRec, n);
+  const faltam = j.itens.filter(it => !j.achados.has(it.id));
+  const recomecar = () => iniciarEscreve(l);
+  fimDeJogo({ nome: l.nome, titulo: completo ? "Escreveste todos!" : n >= total * 0.7 ? "Quase todos." : n ? "Bom começo." : "Fica para a próxima.",
+    numero: `${fmt(n)}`, legenda: `de ${fmt(total)} em ${fmtRelogio(tempo)}`, recordeNovo: novo, recordeAntes: antes,
+    unidade: ["nome", "nomes"], recomecar,
+    extra: `${bonus ? `<p class="sub" style="margin-top:8px">Bónus por escreveres todos: ${fmt(bonus)} XP.</p>` : ""}${j.repetidos ? `<p class="sub" style="margin-top:8px">${j.repetidos === 1 ? "1 nome já tinha" : `${fmt(j.repetidos)} nomes já tinham`} dado XP esta semana; voltam a dar na segunda-feira.</p>` : ""}
+      ${l.tabela ? `<div style="margin-top:24px">${tabelaPeriodicaHtml({ achados: j.achados, fim: true })}</div>` : ""}`,
+    erros: faltam.length ? `<section class="secao"><h2>Faltaram (${fmt(faltam.length)})</h2><p class="faltaram">${faltam.map(it => esc(it.nome)).join(", ")}.</p></section>` : "" });
+}
+function listaHtml(l, itens) {
+  if (l.ordem) return `<ol class="lista-ordem">${itens.map((it, k) => `<li data-id="${it.id}"><span class="num">${k + 1}</span><span class="nome-item">?</span></li>`).join("")}</ol>`;
+  return `<p class="sub pequeno" id="esc-faltam">Faltam ${fmt(itens.length)}.</p><ul class="lista-achados" id="esc-achados"></ul>`;
+}
+
+// ---------- Tabela periódica ----------
+function tabelaPeriodicaHtml({ achados = null, fim = false, mostrar = "simbolos", clicavel = false } = {}) {
+  const celulas = ELEMENTOS.map(([z, sim, nome]) => {
+    const [col, lin] = posicaoElemento(z);
+    const visto = achados ? achados.has(z) : mostrar === "simbolos";
+    const cls = `elemento t-${tipoElemento(z)}${achados && achados.has(z) ? " achado" : ""}${fim && achados && !achados.has(z) ? " faltou" : ""}`;
+    const conteudo = `<span class="z">${z}</span><span class="sim">${visto || fim ? sim : ""}</span><span class="nome-item">${achados && (visto || fim) ? esc(nome) : ""}</span>`;
+    const tag = clicavel ? "button" : "div";
+    return `<${tag} class="${cls}" data-id="${z}" style="grid-column:${col};grid-row:${lin}"${clicavel ? ` type="button" aria-label="Elemento ${z}"` : ""}>${conteudo}</${tag}>`;
+  }).join("");
+  return `<div class="tabela-scroll"><div class="tabela-periodica" role="img" aria-label="Tabela periódica">
+    ${celulas}
+    <div class="marca-f" style="grid-column:3;grid-row:6">57–71</div>
+    <div class="marca-f" style="grid-column:3;grid-row:7">89–103</div>
+  </div></div>`;
+}
+
+function ecraTabela() {
+  render(`
+    ${migalhas([["Jogos", "#/jogos"], ["Tabela periódica"]])}
+    <h1 class="titulo">Tabela periódica</h1>
+    <p class="sub">Três maneiras de aprender os 118 elementos.</p>
+    <ul class="modos" style="margin-top:24px">
+      <li><button class="modo" type="button" id="t-escreve">${icone("keyboard")}<span><b>Escreve todos os elementos</b><span>Os símbolos estão lá para ajudar: escreve o nome de cada elemento e vê-o acender.</span>${recordeDeJogo("escreve:tabela") ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(recordeDeJogo("escreve:tabela"))} de 118</span>` : ""}</span></button></li>
+      <li><button class="modo" type="button" id="t-onde">${icone("map-pin")}<span><b>Onde está?</b><span>Aparece o nome de um elemento e tocas no sítio dele na tabela.</span>${recordeDeJogo("tabela-onde") ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(recordeDeJogo("tabela-onde"))} de 10</span>` : ""}</span></button></li>
+      <li><button class="modo" type="button" id="t-simbolo">${icone("atom")}<span><b>Símbolos</b><span>Qual é o símbolo do ouro? E que elemento é o Na?</span>${recordeDeJogo("tabela-simbolos") ? `<span class="recorde">${icone("trophy")}Recorde: ${fmt(recordeDeJogo("tabela-simbolos"))} de 10</span>` : ""}</span></button></li>
+    </ul>
+    <section class="secao"><h2>A tabela</h2>${tabelaPeriodicaHtml()}</section>`, { titulo: "Tabela periódica" });
+  document.getElementById("t-escreve").onclick = () => iniciarEscreve(LISTA_TABELA);
+  document.getElementById("t-onde").onclick = iniciarTabelaOnde;
+  document.getElementById("t-simbolo").onclick = iniciarTabelaSimbolos;
+}
+
+// Os primeiros 56 e os mais famosos aparecem mais vezes.
+const ELEMENTOS_CONHECIDOS = new Set([...Array(56).keys()].map(k => k + 1).concat([74, 78, 79, 80, 82, 86, 88, 92, 94]));
+const elementosParaJogo = () => baralhar(ELEMENTOS.filter(e => ELEMENTOS_CONHECIDOS.has(e[0]) || Math.random() < 0.25)).slice(0, RONDAS);
+const nomeEl = z => ELEMENTOS[z - 1][2];
+const artigoEl = z => ["Prata", "Platina"].includes(nomeEl(z)) ? "a" : "o";
+
+function iniciarTabelaOnde() {
+  iniciarRondas({
+    id: "tabela-onde", nome: "Tabela periódica: onde está?", icone: "atom", recomecar: iniciarTabelaOnde,
+    gerar: () => elementosParaJogo().map(e => ({ z: e[0] })),
+    html: r => `<h1 class="pergunta">Onde está ${artigoEl(r.z)} ${esc(nomeEl(r.z).toLowerCase())}?</h1>
+      <p class="sub pequeno">Toca no sítio dele na tabela. Os números ajudam.</p>
+      ${tabelaPeriodicaHtml({ mostrar: "nada", clicavel: true })}`,
+    ligar: r => main.querySelectorAll(".tabela-periodica .elemento").forEach(b => b.onclick = () => {
+      if (jogo.respondida) return;
+      const z = +b.dataset.id, certo = z === r.z;
+      const alvo = main.querySelector(`.tabela-periodica [data-id="${r.z}"]`);
+      alvo.classList.add("alvo");
+      alvo.querySelector(".sim").textContent = ELEMENTOS[r.z - 1][1];
+      if (!certo) { b.classList.add("errado"); b.querySelector(".sim").textContent = ELEMENTOS[z - 1][1]; }
+      main.querySelectorAll(".tabela-periodica .elemento").forEach(x => x.disabled = true);
+      respostaRonda(certo, { texto: certo ? `${nomeEl(r.z)}, número atómico ${r.z}.` : `Tocaste no ${nomeEl(z).toLowerCase()} (${ELEMENTOS[z - 1][1]}). ${maiuscula(artigoEl(r.z))} ${nomeEl(r.z).toLowerCase()} é o número ${r.z}, a dourado.` });
+    }),
+    falha: r => `<li><p class="q">Onde está ${artigoEl(r.z)} ${esc(nomeEl(r.z).toLowerCase())}?</p><p class="a">Número ${r.z}, ${esc(ELEMENTOS[r.z - 1][1])}</p></li>`,
+  });
+}
+
+function iniciarTabelaSimbolos() {
+  iniciarRondas({
+    id: "tabela-simbolos", nome: "Tabela periódica: símbolos", icone: "atom", recomecar: iniciarTabelaSimbolos,
+    gerar: () => elementosParaJogo().map(e => {
+      const inverso = Math.random() < 0.5;
+      // Opções parecidas: símbolos que começam pela mesma letra, se houver.
+      const parecidos = baralhar(ELEMENTOS.filter(x => x[0] !== e[0] && x[1][0] === e[1][0]));
+      const outros = [...parecidos, ...baralhar(ELEMENTOS.filter(x => x[0] !== e[0] && ELEMENTOS_CONHECIDOS.has(x[0])))];
+      const tres = [...new Map(outros.map(x => [x[0], x])).values()].slice(0, 3);
+      return { z: e[0], inverso, opcoes: baralhar([e, ...tres]).map(x => inverso ? x[2] : x[1]) };
+    }),
+    html: r => `<div class="simbolo-grande">${r.inverso ? `<span class="z">${r.z}</span>${esc(ELEMENTOS[r.z - 1][1])}` : `<span class="z">${r.z}</span>?`}</div>
+      <h1 class="pergunta">${r.inverso ? `Que elemento tem o símbolo ${esc(ELEMENTOS[r.z - 1][1])}?` : `Qual é o símbolo d${artigoEl(r.z)} ${esc(nomeEl(r.z).toLowerCase())}?`}</h1>
+      ${opcoesTexto(r.opcoes)}`,
+    ligar: r => ligarOpcoes(r.opcoes, r.inverso ? nomeEl(r.z) : ELEMENTOS[r.z - 1][1], certo =>
+      respostaRonda(certo, { texto: `${ELEMENTOS[r.z - 1][1]} é ${artigoEl(r.z)} ${nomeEl(r.z).toLowerCase()}, número atómico ${r.z}.` })),
+    falha: r => `<li><p class="q">${esc(nomeEl(r.z))}</p><p class="a">${esc(ELEMENTOS[r.z - 1][1])}</p></li>`,
+  });
+}
