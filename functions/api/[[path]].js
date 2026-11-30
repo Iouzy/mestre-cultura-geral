@@ -1,11 +1,12 @@
 // API do Mestre da Cultura Geral — Cloudflare Pages Functions + D1.
 // Precisa de uma ligação D1 chamada "DB" (Settings → Bindings no Cloudflare Pages).
 //
-//   POST /api/register                { nome, password, estado? }   → { token, nome }
+//   POST /api/register                { nome, password, email?, estado? } → { token, nome, codigo }
 //   POST /api/login                   { nome, password }            → { token, nome, estado }
 //   POST /api/logout                  (Bearer)                      → { ok }
 //   POST /api/recuperar               { nome, codigo, nova }        → { token, nome, estado, codigo }
-//   GET  /api/conta                   (Bearer)                      → { nome, tem_codigo }
+//   GET  /api/conta                   (Bearer)                      → { nome, email, tem_codigo }
+//   POST /api/conta/email             (Bearer) { password, email }  → { email }   (email "" apaga)
 //   POST /api/conta/password          (Bearer) { atual, nova }      → { ok }
 //   POST /api/conta/codigo            (Bearer) { password }         → { codigo }
 //   GET  /api/progress                (Bearer)                      → { nome, estado }
@@ -14,6 +15,8 @@
 //   POST /api/desafio                 { nome?, cat, perguntas:[{id, opcoes}] } → { id }
 //   GET  /api/desafio/:id                                           → { desafio, resultados }
 //   POST /api/desafio/:id/resultado   { nome?, certas, total, tempo_ms } → { ok, resultados }
+//   POST /api/transferencia           { dados }                     → { id }      (mudança de domínio)
+//   GET  /api/transferencia/:id                                     → { dados }   (só uma vez, 15 min)
 
 const SESSAO_DIAS = 90;
 const MAX_ESTADO_BYTES = 400_000;
@@ -25,7 +28,7 @@ const SCHEMA = [
     pass_hash TEXT NOT NULL, pass_salt TEXT NOT NULL, estado TEXT NOT NULL DEFAULT '{}',
     xp INTEGER NOT NULL DEFAULT 0, dominadas INTEGER NOT NULL DEFAULT 0, respostas INTEGER NOT NULL DEFAULT 0,
     streak INTEGER NOT NULL DEFAULT 0, ultimo_dia TEXT,
-    xp_semana INTEGER NOT NULL DEFAULT 0, semana TEXT, recup_hash TEXT, recup_salt TEXT,
+    xp_semana INTEGER NOT NULL DEFAULT 0, semana TEXT, recup_hash TEXT, recup_salt TEXT, mapa_nomes INTEGER NOT NULL DEFAULT 0,
     criado_em INTEGER NOT NULL, atualizado INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expira INTEGER NOT NULL)`,
@@ -35,24 +38,30 @@ const SCHEMA = [
     desafio_id TEXT NOT NULL REFERENCES desafios(id) ON DELETE CASCADE, nome TEXT NOT NULL COLLATE NOCASE,
     certas INTEGER NOT NULL, total INTEGER NOT NULL, tempo_ms INTEGER NOT NULL, criado_em INTEGER NOT NULL,
     PRIMARY KEY (desafio_id, nome))`,
+  `CREATE TABLE IF NOT EXISTS transferencias (
+    id TEXT PRIMARY KEY, dados TEXT NOT NULL, expira INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_users_xp ON users(xp DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_users_semana ON users(semana, xp_semana DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL`,
 ];
+const N_TABELAS = 5; // as primeiras entradas de SCHEMA são tabelas; o resto são índices
 // Para bases de dados criadas antes destas colunas existirem.
 const MIGRACOES = [
   `ALTER TABLE users ADD COLUMN xp_semana INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE users ADD COLUMN semana TEXT`,
   `ALTER TABLE users ADD COLUMN recup_hash TEXT`,
   `ALTER TABLE users ADD COLUMN recup_salt TEXT`,
+  `ALTER TABLE users ADD COLUMN email TEXT`,
+  `ALTER TABLE users ADD COLUMN mapa_nomes INTEGER NOT NULL DEFAULT 0`,
 ];
 
 let schemaPronto = false;
 async function garantirSchema(db) {
   if (schemaPronto) return;
-  await db.batch(SCHEMA.slice(0, 4).map(s => db.prepare(s)));
+  await db.batch(SCHEMA.slice(0, N_TABELAS).map(s => db.prepare(s)));
   for (const m of MIGRACOES) { try { await db.prepare(m).run(); } catch (_) { /* coluna já existe */ } }
-  await db.batch(SCHEMA.slice(4).map(s => db.prepare(s)));
+  await db.batch(SCHEMA.slice(N_TABELAS).map(s => db.prepare(s)));
   schemaPronto = true;
 }
 
@@ -139,10 +148,20 @@ function resumo(estado) {
     if ((r.caixa | 0) >= 3) dominadas++;
     respostas += (r.certas | 0) + (r.erradas | 0);
   }
-  const xp = Math.max(0, Math.min(estado?.xp | 0, respostas * XP_MAX_POR_RESPOSTA));
+  // Nomes certos no mapa do mundo também dão XP; contam como respostas para o limite.
+  const mapaNomes = Math.max(0, Math.min(estado?.mapaNomes | 0, 1_000_000));
+  const xp = Math.max(0, Math.min(estado?.xp | 0, (respostas + mapaNomes) * XP_MAX_POR_RESPOSTA));
   const streak = Math.max(0, Math.min(estado?.streak | 0, 10000));
   const ultimoDia = typeof estado?.ultimoDia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(estado.ultimoDia) ? estado.ultimoDia : null;
-  return { xp, dominadas, respostas, streak, ultimoDia };
+  return { xp, dominadas, respostas, mapaNomes, streak, ultimoDia };
+}
+
+// Email opcional: guardado em minúsculas; "" ou ausente → null.
+const normalizarEmail = e => (typeof e === "string" ? e.trim().toLowerCase() : "") || null;
+const emailValido = e => e === null || (e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+async function emailOcupado(db, email, excetoId = 0) {
+  if (!email) return false;
+  return !!(await db.prepare("SELECT id FROM users WHERE email = ? AND id != ?").bind(email, excetoId).first());
 }
 
 const validarNome = nome => typeof nome === "string" && /^[\p{L}\p{N}_.\- ]{3,20}$/u.test(nome.trim());
@@ -176,6 +195,9 @@ export async function onRequest({ request, env, params }) {
       const password = body?.password;
       if (!validarNome(nome)) return erro("O nome deve ter 3 a 20 caracteres (letras, números, espaço, _ . -).");
       if (!passwordValida(password)) return erro("A palavra-passe deve ter pelo menos 6 caracteres.");
+      const email = normalizarEmail(body?.email);
+      if (!emailValido(email)) return erro("Esse email não parece válido. Confirma-o ou deixa o campo vazio.");
+      if (await emailOcupado(db, email)) return erro("Esse email já está noutra conta.", 409);
       const existe = await db.prepare("SELECT id FROM users WHERE nome = ?").bind(nome).first();
       if (existe) return erro("Esse nome já está ocupado.", 409);
 
@@ -187,9 +209,9 @@ export async function onRequest({ request, env, params }) {
       const hash = await hashPassword(password, salt);
       const agora = Date.now();
       const res = await db.prepare(
-        `INSERT INTO users (nome, pass_hash, pass_salt, estado, xp, dominadas, respostas, streak, ultimo_dia, xp_semana, semana, criado_em, atualizado)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(nome, hash, salt, texto, r.xp, r.dominadas, r.respostas, r.streak, r.ultimoDia, r.xp, semanaAtual(), agora, agora).run();
+        `INSERT INTO users (nome, email, pass_hash, pass_salt, estado, xp, dominadas, respostas, mapa_nomes, streak, ultimo_dia, xp_semana, semana, criado_em, atualizado)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(nome, email, hash, salt, texto, r.xp, r.dominadas, r.respostas, r.mapaNomes, r.streak, r.ultimoDia, r.xp, semanaAtual(), agora, agora).run();
       const token = await criarSessao(db, res.meta.last_row_id);
       const codigo = await guardarCodigo(db, res.meta.last_row_id);
       return json({ token, nome, codigo });
@@ -232,7 +254,7 @@ export async function onRequest({ request, env, params }) {
     if (partes[0] === "conta") {
       const u = await utilizadorDoPedido(request, db);
       if (!u) return erro("Sessão inválida. Entra outra vez.", 401);
-      if (partes.length === 1 && m === "GET") return json({ nome: u.nome, tem_codigo: !!u.recup_hash });
+      if (partes.length === 1 && m === "GET") return json({ nome: u.nome, email: u.email || null, tem_codigo: !!u.recup_hash });
       const body = await lerJson(request);
       if (partes[1] === "password" && m === "POST") {
         if (!igual(await hashPassword(String(body?.atual || ""), u.pass_salt), u.pass_hash)) return erro("A palavra-passe atual está errada.", 401);
@@ -241,6 +263,14 @@ export async function onRequest({ request, env, params }) {
         await db.prepare("UPDATE users SET pass_hash = ?, pass_salt = ?, atualizado = ? WHERE id = ?")
           .bind(await hashPassword(body.nova, salt), salt, Date.now(), u.id).run();
         return json({ ok: true });
+      }
+      if (partes[1] === "email" && m === "POST") {
+        if (!igual(await hashPassword(String(body?.password || ""), u.pass_salt), u.pass_hash)) return erro("Palavra-passe errada.", 401);
+        const email = normalizarEmail(body?.email);
+        if (!emailValido(email)) return erro("Esse email não parece válido.");
+        if (await emailOcupado(db, email, u.id)) return erro("Esse email já está noutra conta.", 409);
+        await db.prepare("UPDATE users SET email = ?, atualizado = ? WHERE id = ?").bind(email, Date.now(), u.id).run();
+        return json({ email });
       }
       if (partes[1] === "codigo" && m === "POST") {
         if (!igual(await hashPassword(String(body?.password || ""), u.pass_salt), u.pass_hash)) return erro("Palavra-passe errada.", 401);
@@ -262,15 +292,15 @@ export async function onRequest({ request, env, params }) {
         const r = resumo(estado);
 
         // XP ganho desde a última gravação conta para a semana atual.
-        const novasRespostas = Math.max(0, r.respostas - u.respostas);
+        const novasRespostas = Math.max(0, (r.respostas + r.mapaNomes) - (u.respostas + (u.mapa_nomes | 0)));
         const ganho = Math.min(Math.max(0, r.xp - u.xp), novasRespostas * XP_MAX_POR_RESPOSTA);
         const sem = semanaAtual();
         const xpSemana = (u.semana === sem ? u.xp_semana : 0) + ganho;
 
         await db.prepare(
-          `UPDATE users SET estado = ?, xp = ?, dominadas = ?, respostas = ?, streak = ?, ultimo_dia = ?,
+          `UPDATE users SET estado = ?, xp = ?, dominadas = ?, respostas = ?, mapa_nomes = ?, streak = ?, ultimo_dia = ?,
                             xp_semana = ?, semana = ?, atualizado = ? WHERE id = ?`
-        ).bind(texto, r.xp, r.dominadas, r.respostas, r.streak, r.ultimoDia, xpSemana, sem, Date.now(), u.id).run();
+        ).bind(texto, r.xp, r.dominadas, r.respostas, r.mapaNomes, r.streak, r.ultimoDia, xpSemana, sem, Date.now(), u.id).run();
         return json({ ok: true, ...r, xp_semana: xpSemana });
       }
     }
@@ -287,7 +317,7 @@ export async function onRequest({ request, env, params }) {
         `SELECT nome, xp, dominadas, respostas,
                 CASE WHEN ultimo_dia >= ? THEN streak ELSE 0 END AS streak_ativo,
                 CASE WHEN semana = ? THEN xp_semana ELSE 0 END AS xp_semana_atual
-         FROM users WHERE respostas > 0 ${semanal ? "AND semana = ? AND xp_semana > 0" : ""}
+         FROM users WHERE (respostas > 0 OR mapa_nomes > 0) ${semanal ? "AND semana = ? AND xp_semana > 0" : ""}
          ORDER BY ${col} DESC, xp DESC, atualizado ASC LIMIT 100`
       ).bind(...(semanal ? [ontem, sem, sem] : [ontem, sem])).all();
       return json({
@@ -347,6 +377,28 @@ export async function onRequest({ request, env, params }) {
           "INSERT OR IGNORE INTO desafio_resultados (desafio_id, nome, certas, total, tempo_ms, criado_em) VALUES (?, ?, ?, ?, ?, ?)"
         ).bind(id, nome, certas, total, tempo, Date.now()).run();
         return json({ ok: true, jaJogou: !r.meta.changes, nome, resultados: await resultadosDesafio(db, id) });
+      }
+    }
+
+    // ----- Mudança de domínio -----
+    // O domínio antigo envia o que tem no navegador (progresso e sessão) e recebe um código de uso único;
+    // o domínio novo vai buscá-lo com esse código. Os dois domínios usam a mesma base de dados.
+    if (partes[0] === "transferencia") {
+      await db.prepare("DELETE FROM transferencias WHERE expira < ?").bind(Date.now()).run();
+      if (partes.length === 1 && m === "POST") {
+        const body = await lerJson(request);
+        if (!body?.dados || typeof body.dados !== "object") return erro("Dados inválidos.");
+        const texto = JSON.stringify(body.dados);
+        if (texto.length > MAX_ESTADO_BYTES + 10_000) return erro("Progresso demasiado grande.", 413);
+        const id = aleatorio(24);
+        await db.prepare("INSERT INTO transferencias (id, dados, expira) VALUES (?, ?, ?)")
+          .bind(id, texto, Date.now() + 15 * 60000).run();
+        return json({ id });
+      }
+      if (partes.length === 2 && m === "GET") {
+        const t = await db.prepare("DELETE FROM transferencias WHERE id = ? RETURNING dados").bind(partes[1]).first();
+        if (!t) return erro("Esta transferência já foi usada ou expirou.", 404);
+        return json({ dados: JSON.parse(t.dados) });
       }
     }
 

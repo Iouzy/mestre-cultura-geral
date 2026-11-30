@@ -27,7 +27,11 @@ const main = document.getElementById("conteudo");
 function carregar() {
   try {
     const s = JSON.parse(localStorage.getItem(CHAVE));
-    if (s && s.prog) return s;
+    if (s && s.prog) {
+      // Progresso de antes de se contarem os nomes do mapa: parte dos recordes de cada jogo.
+      if (s.mapaNomes == null && s.mapa) s.mapaNomes = Object.values(s.mapa).reduce((t, r) => t + (r?.melhor | 0), 0);
+      return s;
+    }
   } catch (_) {}
   return { prog: {}, xp: 0, streak: 0, ultimoDia: null };
 }
@@ -164,7 +168,8 @@ function juntar(a, b) {
            dias: juntarDias(a.dias, b.dias),
            marcos: juntarMarcos(a.marcos, b.marcos),
            conquistas: juntarConquistas(a.conquistas, b.conquistas),
-           mapa: juntarMapa(a.mapa, b.mapa) };
+           mapa: juntarMapa(a.mapa, b.mapa),
+           mapaNomes: Math.max(a.mapaNomes || 0, b.mapaNomes || 0) };
 }
 function juntarDias(a = {}, b = {}) {
   const r = { ...a };
@@ -297,9 +302,11 @@ function contarDia() {
   estado.melhor = Math.max(estado.melhor || 0, estado.streak);
 }
 
-// XP ganho fora das perguntas (ex.: no mapa do mundo).
-function ganharXP(n) {
+// XP ganho fora das perguntas (ex.: no mapa do mundo). `nomes` conta os nomes certos no mapa,
+// que o servidor usa (como as respostas) para aceitar o XP.
+function ganharXP(n, nomes = 0) {
   estado.xp += n;
+  if (nomes) estado.mapaNomes = (estado.mapaNomes || 0) + nomes;
   contarDia();
   anotarDia({ xp: n });
 }
@@ -1007,6 +1014,11 @@ function campo({ id, rotulo, tipo = "text", nome, auto, ajuda = "", extra = "" }
 const CAMPO_NOME_CONTA = (id = "f-nome") => campo({ id, rotulo: "Nome", nome: "username", auto: "username",
   extra: `maxlength="20" required autocapitalize="none" spellcheck="false"` });
 
+const CAMPO_EMAIL = (id = "f-email") => campo({ id, rotulo: "Email (opcional)", tipo: "email", nome: "email", auto: "email",
+  ajuda: "Não serve para entrar: entras sempre com o nome. Fica na conta para te podermos ajudar se perderes o acesso.",
+  extra: `maxlength="254" autocapitalize="none" spellcheck="false"` });
+const emailOk = e => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
 // Valida no navegador antes de enviar; devolve true se estiver tudo bem.
 function validar(msg, regras) {
   for (const [input] of regras) input.removeAttribute("aria-invalid");
@@ -1041,6 +1053,7 @@ function ecraEntrar(registo) {
       ${campo({ id: "f-pass", rotulo: "Palavra-passe", tipo: "password", nome: "password",
         auto: registo ? "new-password" : "current-password", ajuda: registo ? "Pelo menos 6 caracteres." : "",
         extra: `minlength="6" required` })}
+      ${registo ? CAMPO_EMAIL() : ""}
       <p class="erro" id="msg" role="alert"></p>
       <div class="botoes"><button class="btn principal grande" type="submit">${registo ? "Criar conta" : "Entrar"}</button></div>
       <div class="ligacoes">
@@ -1053,15 +1066,17 @@ function ecraEntrar(registo) {
     ev.preventDefault();
     const iNome = document.getElementById("f-nome"), iPass = document.getElementById("f-pass");
     const msg = document.getElementById("msg");
-    const nome = iNome.value.trim(), password = iPass.value;
+    const iEmail = document.getElementById("f-email");
+    const nome = iNome.value.trim(), password = iPass.value, email = iEmail ? iEmail.value.trim() : "";
     if (!validar(msg, [
       [iNome, nome.length >= 3 && nome.length <= 20, "Escreve um nome com 3 a 20 caracteres."],
       [iPass, password.length >= 6, "A palavra-passe tem de ter pelo menos 6 caracteres."],
+      ...(iEmail ? [[iEmail, emailOk(email), "Esse email não parece completo. Confirma-o ou deixa o campo vazio."]] : []),
     ])) return;
     submeter(form, msg, async () => {
       let codigo = null;
       if (registo) {
-        const r = await api("register", { method: "POST", body: { nome, password, estado } });
+        const r = await api("register", { method: "POST", body: { nome, password, email, estado } });
         conta = { token: r.token, nome: r.nome };
         codigo = r.codigo;
       } else {
@@ -1153,6 +1168,19 @@ async function ecraMinhaConta() {
       </form>
     </section>
 
+    <section class="bloco" aria-labelledby="h-email">
+      <h2 id="h-email">Email</h2>
+      <p class="sub" style="margin-top:8px" id="email-atual">Opcional. Continuas a entrar com o nome.</p>
+      <form class="formulario" id="form-email" novalidate style="margin-top:16px">
+        <input type="text" name="username" autocomplete="username" value="${esc(conta.nome)}" hidden>
+        ${campo({ id: "f-email", rotulo: "Email", tipo: "email", nome: "email", auto: "email",
+          ajuda: "Deixa vazio para apagar o email da conta.", extra: `maxlength="254" autocapitalize="none" spellcheck="false"` })}
+        ${campo({ id: "f-pass-email", rotulo: "Palavra-passe", tipo: "password", nome: "current-password", auto: "current-password", extra: "required" })}
+        <p class="erro" id="msg-email" role="alert"></p>
+        <div class="botoes"><button class="btn" type="submit">Guardar o email</button></div>
+      </form>
+    </section>
+
     <section class="bloco" aria-labelledby="h-codigo">
       <h2 id="h-codigo">Código de recuperação</h2>
       <p class="sub" style="margin-top:8px">Gera um código novo se perdeste o antigo. O antigo deixa de funcionar.</p>
@@ -1192,6 +1220,29 @@ async function ecraMinhaConta() {
       msg.className = "sucesso"; msg.textContent = "A palavra-passe foi alterada.";
     });
   };
+  const mostrarEmail = email => {
+    const el = document.getElementById("email-atual");
+    if (el) el.innerHTML = email
+      ? `Email da conta: <strong translate="no">${esc(email)}</strong>. Continuas a entrar com o nome.`
+      : "Ainda não tens email na conta. É opcional: continuas a entrar com o nome.";
+  };
+  const fe = document.getElementById("form-email");
+  fe.onsubmit = ev => {
+    ev.preventDefault();
+    const msg = document.getElementById("msg-email");
+    const iEmail = document.getElementById("f-email"), iPass = document.getElementById("f-pass-email");
+    const email = iEmail.value.trim();
+    if (!validar(msg, [
+      [iEmail, emailOk(email), "Esse email não parece completo. Confirma-o."],
+      [iPass, !!iPass.value, "Escreve a tua palavra-passe."],
+    ])) return;
+    submeter(fe, msg, async () => {
+      const r = await api("conta/email", { method: "POST", body: { email, password: iPass.value } });
+      iPass.value = "";
+      mostrarEmail(r.email);
+      msg.className = "sucesso"; msg.textContent = r.email ? "O email foi guardado." : "O email foi apagado da conta.";
+    });
+  };
   const fc = document.getElementById("form-codigo");
   fc.onsubmit = ev => {
     ev.preventDefault();
@@ -1207,6 +1258,11 @@ async function ecraMinhaConta() {
   try {
     const info = await api("conta");
     semCodigo = !info.tem_codigo;
+    if (id === navId) {
+      mostrarEmail(info.email);
+      const iEmail = document.getElementById("f-email");
+      if (iEmail && !iEmail.value) iEmail.value = info.email || "";
+    }
     const aviso = document.getElementById("aviso-codigo");
     if (id === navId && aviso && semCodigo) {
       aviso.innerHTML = `<div class="aviso">${icone("key")}<p><strong>A tua conta ainda não tem código de recuperação.</strong> Se te esqueceres da palavra-passe, não a vais conseguir recuperar. Gera um código mais abaixo.</p></div>`;
@@ -1744,7 +1800,69 @@ document.addEventListener("visibilitychange", () => {
 // Uma imagem que não carrega (ex.: sem internet) desaparece em vez de ficar partida.
 main.addEventListener("error", e => { if (e.target.tagName === "IMG") e.target.hidden = true; }, true);
 
+// ---------- Mudança de domínio ----------
+// Quando o site passar para um domínio próprio, escreve-o aqui (ex.: "mestrecg.pt") e publica.
+// Quem abrir o endereço antigo é levado para o novo com o progresso, a sessão e o nome do navegador:
+// o navegador guarda os dados por endereço, e sem isto quem joga sem conta começava do zero.
+const DOMINIO_NOVO = "";
+const CHAVE_MUDOU = "mestre-cg-mudou";
+
+function enderecoAntigo() {
+  const h = location.hostname;
+  if (!DOMINIO_NOVO || h === DOMINIO_NOVO || h === "www." + DOMINIO_NOVO) return false;
+  if (h === "localhost" || h === "127.0.0.1") return false;
+  // Pré-visualizações do Cloudflare (abc123.projeto.pages.dev) ficam onde estão, para se poder testar.
+  if (h.endsWith(".pages.dev") && h.split(".").length > 3) return false;
+  return true;
+}
+
+async function mudarDeDominio() {
+  const destino = `https://${DOMINIO_NOVO}${location.pathname}${location.search}`;
+  const ir = (extra = "") => location.replace(destino + (extra || location.hash));
+  let mudou = false;
+  try { mudou = localStorage.getItem(CHAVE_MUDOU) === "1"; } catch (_) {}
+  const temDados = Object.keys(estado.prog).length || conta || nomeGuardado();
+  if (mudou || !temDados) return ir();
+  render(`<h1 class="titulo">O site mudou de endereço</h1>
+    <p class="sub">A levar o teu progresso para <strong translate="no">${esc(DOMINIO_NOVO)}</strong>…</p>`, { titulo: "Mudança de endereço" });
+  try {
+    let nome = "";
+    try { nome = localStorage.getItem(CHAVE_NOME) || ""; } catch (_) {}
+    const { id } = await api("transferencia", { method: "POST", body: { dados: { estado, conta, nome } } });
+    try { localStorage.setItem(CHAVE_MUDOU, "1"); } catch (_) {}
+    const volta = location.hash && location.hash.startsWith("#/") ? location.hash.slice(2) : "";
+    ir(`#/importar/${encodeURIComponent(id)}${volta ? "/" + encodeURIComponent(volta) : ""}`);
+  } catch (_) {
+    // Sem ligação: fica aqui com tudo guardado e tenta outra vez na próxima visita.
+    render(`<h1 class="titulo">O site mudou de endereço</h1>
+      <p class="sub">Não foi possível levar o progresso agora. Volta a abrir esta página quando tiveres internet; o teu progresso continua guardado aqui.</p>
+      <div class="botoes"><button class="btn principal grande" type="button" id="tentar">Tentar outra vez</button></div>`, { titulo: "Mudança de endereço" });
+    document.getElementById("tentar").onclick = () => mudarDeDominio();
+  }
+}
+
+// No domínio novo: vai buscar o que veio do antigo e junta ao que já houver aqui.
+async function importarDoDominioAntigo(id, volta) {
+  history.replaceState(null, "", location.pathname + location.search + "#/" + (volta || ""));
+  try {
+    const { dados } = await api("transferencia/" + encodeURIComponent(id));
+    // Se aqui já há outra conta com sessão, o progresso da conta antiga fica nela (na nuvem) e não se mistura.
+    const outraConta = conta && dados.conta && dados.conta.nome.toLowerCase() !== conta.nome.toLowerCase();
+    if (!conta && dados.conta?.token) { conta = { token: dados.conta.token, nome: dados.conta.nome }; guardarConta(); }
+    if (dados.estado && !outraConta) { estado = juntar(estado, dados.estado); verificarConquistas({ silencioso: true }); guardar(); }
+    let nomeAqui = "";
+    try { nomeAqui = localStorage.getItem(CHAVE_NOME) || ""; } catch (_) {}
+    if (dados.nome && !nomeAqui) lembrarNome(dados.nome);
+    atualizarTopo();
+    anunciar("O teu progresso veio contigo para o endereço novo.");
+  } catch (_) {}
+}
+
 // ---------- Arranque ----------
+const importacao = partesRota()[0] === "importar" ? partesRota() : null;
+if (enderecoAntigo()) mudarDeDominio();
+else (async () => {
+if (importacao) await importarDoDominioAntigo(importacao[1], importacao[2]);
 atualizarBotaoConta();
 atualizarTopo();
 // Links antigos de desafio (?d=ID) passam a #/desafio/ID.
@@ -1754,6 +1872,7 @@ rota();
 silencioso = false;
 verificarConquistas();
 carregarDaNuvem();
+})();
 
 // Funcionar sem internet e poder instalar como app.
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {

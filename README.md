@@ -65,11 +65,12 @@ npx wrangler pages dev public --d1 DB=local
 ## API
 | Método | Rota | Descrição |
 |---|---|---|
-| POST | `/api/register` | `{nome, password, estado?}` → `{token, nome}` |
+| POST | `/api/register` | `{nome, password, email?, estado?}` → `{token, nome, codigo}` |
 | POST | `/api/login` | `{nome, password}` → `{token, nome, estado}` |
 | POST | `/api/logout` | termina a sessão |
 | POST | `/api/recuperar` | `{nome, codigo, nova}` → nova palavra-passe + novo código |
-| GET | `/api/conta` | `{nome, tem_codigo}` |
+| GET | `/api/conta` | `{nome, email, tem_codigo}` |
+| POST | `/api/conta/email` | `{password, email}` → muda ou apaga (`""`) o email |
 | POST | `/api/conta/password` | `{atual, nova}` |
 | POST | `/api/conta/codigo` | `{password}` → novo código de recuperação |
 | GET/PUT | `/api/progress` | lê/guarda o progresso (Bearer token) |
@@ -78,14 +79,28 @@ npx wrangler pages dev public --d1 DB=local
 | POST | `/api/desafio` | cria um desafio → `{id}` |
 | GET | `/api/desafio/:id` | perguntas e placar |
 | POST | `/api/desafio/:id/resultado` | `{nome?, certas, total, tempo_ms}` |
+| POST | `/api/transferencia` | `{dados}` → `{id}` (mudança de domínio) |
+| GET | `/api/transferencia/:id` | `{dados}` — uso único, expira em 15 min |
 
 Palavras-passe e códigos de recuperação guardados com PBKDF2-SHA256 + salt (nunca em claro).
 
 ### Se alguém perder a palavra-passe **e** o código
-Na consola da D1 (Storage & Databases → D1 → mestre-cg → Console) podes apagar o código antigo para a pessoa ser avisada, mas não dá para ver a palavra-passe. A solução é a pessoa criar uma conta nova, ou apagares a conta antiga:
-```sql
-DELETE FROM users WHERE nome = 'NomeDaPessoa';
-```
+Não dá para ver a palavra-passe, mas dá para criar um código de recuperação novo para essa conta sem perder o progresso:
+1. Gera o código e o comando SQL (substitui `NomeDaPessoa`):
+   ```bash
+   node ferramentas/novo-codigo.mjs NomeDaPessoa
+   ```
+2. Na consola da D1 (Storage & Databases → D1 → mestre-cg → Console) cola e corre o comando `UPDATE` que aparece.
+3. Dá o código à pessoa (confirma antes que é mesmo ela; o email da conta, se houver, ajuda). Ela usa-o em **Entrar → Esqueci-me da palavra-passe**. Depois de usado, o código deixa de valer.
+
+## Mudar para um domínio próprio
+O progresso de quem tem conta está na base de dados e não depende do endereço. Mas quem joga **sem conta** tem tudo guardado no navegador, e o navegador guarda os dados por endereço. Por isso o site leva-os sozinho para o domínio novo:
+1. Cloudflare Pages → o projeto → **Custom domains** → acrescentar o domínio (ex.: `mestrecg.pt`). Se usares `www.`, redireciona-o para o domínio sem `www` (ou ao contrário) antes de anunciares o endereço.
+2. Em `public/js/app.js`, escreve o domínio em `const DOMINIO_NOVO = "";` (só o nome, sem `https://`) e publica.
+3. Quem abrir o endereço antigo (`…pages.dev`) é levado para o novo com o progresso, a sessão iniciada e o nome dos desafios. Os links de desafio antigos continuam a funcionar.
+4. **Não** ponhas um redirecionamento 301 no endereço antigo durante uns meses: com um 301, o navegador nunca chega a correr a página que leva os dados.
+
+O login continua a ser com o **nome**; o email é opcional (no registo ou em *A tua conta*) e serve só para contacto.
 
 ## Acrescentar conteúdo
 Em `public/js/data.js`:

@@ -517,6 +517,8 @@ function alvosDoJogo(chave) {
 const tipoJogo = chave => chave === "continentes" ? "continentes" : (chave === "mundo" || CONTINENTES_MAPA[chave]) ? "paises"
   : (chave.endsWith("+") || chave.includes("/")) ? "n2" : "n1";
 
+const XP_POR_NOME = 2;
+
 function iniciarJogo(chave) {
   let j = jogosMapa[chave];
   if (!j || j.fim) {
@@ -705,6 +707,11 @@ function acertar(id) {
   const j = mapa.jogo;
   if (!j || j.fim || j.achados.includes(id)) return;
   j.achados.push(id);
+  // Cada nome certo dá XP logo, para não se perder se a pessoa sair a meio do jogo.
+  ganharXP(XP_POR_NOME, 1);
+  j.xp = (j.xp || 0) + XP_POR_NOME;
+  guardar();
+  atualizarTopo();
   const alvo = j.alvos.find(a => a.id === id);
   document.getElementById("mapa-entrada").value = "";
   dicaMapa("");
@@ -752,9 +759,9 @@ function terminarJogo(completo) {
   r.total = j.alvos.length;
   if (melhorTempo) r.tempo = tempo;
   estado.mapa[j.chave] = r;
-  const xp = n * 2 + (completo ? Math.min(50, 10 + j.alvos.length) : 0);
-  if (xp) ganharXP(xp);
-  j.fim = { tempo, recorde, xp };
+  const bonus = completo ? Math.min(50, 10 + j.alvos.length) : 0; // bónus por escrever todos
+  if (bonus) ganharXP(bonus);
+  j.fim = { tempo, recorde, xp: (j.xp || 0) + bonus };
   verificarConquistas();
   guardar();
   atualizarTopo();
