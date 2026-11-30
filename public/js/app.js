@@ -169,7 +169,8 @@ function juntar(a, b) {
            marcos: juntarMarcos(a.marcos, b.marcos),
            conquistas: juntarConquistas(a.conquistas, b.conquistas),
            mapa: juntarMapa(a.mapa, b.mapa),
-           mapaNomes: Math.max(a.mapaNomes || 0, b.mapaNomes || 0) };
+           mapaNomes: Math.max(a.mapaNomes || 0, b.mapaNomes || 0),
+           mapaXp: juntarMapaXp(a.mapaXp, b.mapaXp) };
 }
 function juntarDias(a = {}, b = {}) {
   const r = { ...a };
@@ -309,6 +310,29 @@ function ganharXP(n, nomes = 0) {
   if (nomes) estado.mapaNomes = (estado.mapaNomes || 0) + nomes;
   contarDia();
   anotarDia({ xp: n });
+}
+
+// No mapa, cada nome (e o bónus de cada jogo) só dá XP uma vez por semana, para não se repetir
+// o mesmo jogo só pelo XP. A semana começa à segunda-feira (UTC), como no ranking semanal.
+function semanaAtual(agora = new Date()) {
+  const d = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+function xpMapaLivre(chave) {
+  const m = estado.mapaXp;
+  return !(m && m.semana === semanaAtual() && m.ids && m.ids[chave]);
+}
+function gastarXpMapa(chave) {
+  const sem = semanaAtual();
+  if (!estado.mapaXp || estado.mapaXp.semana !== sem) estado.mapaXp = { semana: sem, ids: {} };
+  estado.mapaXp.ids[chave] = 1;
+}
+function juntarMapaXp(a, b) {
+  if (!a?.semana) return b || undefined;
+  if (!b?.semana) return a;
+  if (a.semana !== b.semana) return a.semana > b.semana ? a : b;
+  return { semana: a.semana, ids: { ...(a.ids || {}), ...(b.ids || {}) } };
 }
 
 function anotarDia({ r = 0, c = 0, xp = 0 }) {

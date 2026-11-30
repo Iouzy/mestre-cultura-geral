@@ -518,6 +518,9 @@ const tipoJogo = chave => chave === "continentes" ? "continentes" : (chave === "
   : (chave.endsWith("+") || chave.includes("/")) ? "n2" : "n1";
 
 const XP_POR_NOME = 2;
+// Identifica o nome em todos os jogos: Portugal em "Europa" e em "Mundo" é o mesmo; os concelhos
+// de "Aveiro" e de "todos os concelhos" também.
+const chaveXpNome = (j, id) => ({ continentes: `c:${id}`, paises: `p:${id}` }[j.tipo] || `${j.cc}:${j.tipo}:${id}`);
 
 function iniciarJogo(chave) {
   let j = jogosMapa[chave];
@@ -525,7 +528,7 @@ function iniciarJogo(chave) {
     const alvos = alvosDoJogo(chave);
     const indice = new Map();
     alvos.forEach(a => a.normas.forEach(nm => { if (!indice.has(nm)) indice.set(nm, []); if (!indice.get(nm).includes(a.id)) indice.get(nm).push(a.id); }));
-    j = jogosMapa[chave] = { chave, tipo: tipoJogo(chave), alvos, indice, achados: [], decorrido: 0, desde: null, fim: null };
+    j = jogosMapa[chave] = { chave, tipo: tipoJogo(chave), cc: mapa.pais?.cc || "", alvos, indice, achados: [], decorrido: 0, desde: null, fim: null };
   }
   mapa.jogo = j;
   marcarMundo();
@@ -602,7 +605,8 @@ function desenharBaixo() {
     const r = recordeDe(j.chave), completo = !faltam.length;
     fimHtml = `<div class="mapa-fim${completo ? " completo" : ""}" id="mapa-fim">
       <h2>${completo ? "Escreveste todos!" : `Encontraste ${fmt(achados.length)} de ${fmt(j.alvos.length)}`}</h2>
-      <p class="sub">${completo ? `${fmt(j.alvos.length)} em ${fmtRelogio(j.fim.tempo)}.` : `Em ${fmtRelogio(j.fim.tempo)}.`}${j.fim.recorde ? " É o teu novo recorde." : r ? ` Recorde: ${fmt(r.melhor)}${r.tempo ? `, tudo em ${fmtRelogio(r.tempo)}` : ""}.` : ""}${j.fim.xp ? ` Ganhaste ${fmt(j.fim.xp)} XP.` : ""}</p>
+      <p class="sub">${completo ? `${fmt(j.alvos.length)} em ${fmtRelogio(j.fim.tempo)}.` : `Em ${fmtRelogio(j.fim.tempo)}.`}${j.fim.recorde ? " É o teu novo recorde." : r ? ` Recorde: ${fmt(r.melhor)}${r.tempo ? `, tudo em ${fmtRelogio(r.tempo)}` : ""}.` : ""}${j.fim.xp ? ` Ganhaste ${fmt(j.fim.xp)} XP.` : ""}${j.repetidos
+        ? ` ${j.repetidos === 1 ? "1 nome já tinha" : `${fmt(j.repetidos)} nomes já tinham`} dado XP esta semana; voltam a dar na segunda-feira.` : ""}</p>
       <div class="botoes">
         <button class="btn principal" type="button" id="mapa-outra">${icone("refresh")}Jogar outra vez</button>
         <button class="btn" type="button" id="mapa-explorar">${icone("map")}Voltar a explorar o mapa</button>
@@ -707,9 +711,14 @@ function acertar(id) {
   const j = mapa.jogo;
   if (!j || j.fim || j.achados.includes(id)) return;
   j.achados.push(id);
-  // Cada nome certo dá XP logo, para não se perder se a pessoa sair a meio do jogo.
-  ganharXP(XP_POR_NOME, 1);
-  j.xp = (j.xp || 0) + XP_POR_NOME;
+  // Cada nome certo dá XP logo, para não se perder se a pessoa sair a meio do jogo,
+  // mas só uma vez por semana (também conta se o nome já saiu noutro jogo, ex.: Europa e Mundo).
+  const chaveXp = chaveXpNome(j, id);
+  if (xpMapaLivre(chaveXp)) {
+    gastarXpMapa(chaveXp);
+    ganharXP(XP_POR_NOME, 1);
+    j.xp = (j.xp || 0) + XP_POR_NOME;
+  } else j.repetidos = (j.repetidos || 0) + 1;
   guardar();
   atualizarTopo();
   const alvo = j.alvos.find(a => a.id === id);
@@ -759,8 +768,10 @@ function terminarJogo(completo) {
   r.total = j.alvos.length;
   if (melhorTempo) r.tempo = tempo;
   estado.mapa[j.chave] = r;
-  const bonus = completo ? Math.min(50, 10 + j.alvos.length) : 0; // bónus por escrever todos
-  if (bonus) ganharXP(bonus);
+  // Bónus por escrever todos: também só uma vez por semana em cada jogo.
+  const chaveBonus = `bonus:${j.cc || ""}:${j.chave}`;
+  const bonus = completo && xpMapaLivre(chaveBonus) ? Math.min(50, 10 + j.alvos.length) : 0;
+  if (bonus) { gastarXpMapa(chaveBonus); ganharXP(bonus); }
   j.fim = { tempo, recorde, xp: (j.xp || 0) + bonus };
   verificarConquistas();
   guardar();
