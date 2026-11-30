@@ -15,8 +15,14 @@
 //   POST /api/desafio                 { nome?, cat, perguntas:[{id, opcoes}] } → { id }
 //   GET  /api/desafio/:id                                           → { desafio, resultados }
 //   POST /api/desafio/:id/resultado   { nome?, certas, total, tempo_ms } → { ok, resultados }
+//   POST /api/diario                  { dia, perguntas }            → { id }      (desafio do dia: o primeiro cria-o)
 //   POST /api/transferencia           { dados }                     → { id }      (mudança de domínio)
 //   GET  /api/transferencia/:id                                     → { dados }   (só uma vez, 15 min)
+//   POST /api/duelo                   { nome, perguntas }           → { id, chave }   (duelo em direto)
+//   POST /api/duelo/:id/entrar        { nome }                      → { chave }
+//   POST /api/duelo/:id/comecar       { chave }                     → { ok }
+//   POST /api/duelo/:id/responder     { chave, idx, opcao, certo }  → { ok, t }
+//   GET  /api/duelo/:id                                             → { estado, agora, inicio, perguntas?, jogadores, respostas }
 
 const SESSAO_DIAS = 90;
 const MAX_ESTADO_BYTES = 400_000;
@@ -40,12 +46,21 @@ const SCHEMA = [
     PRIMARY KEY (desafio_id, nome))`,
   `CREATE TABLE IF NOT EXISTS transferencias (
     id TEXT PRIMARY KEY, dados TEXT NOT NULL, expira INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS duelos (
+    id TEXT PRIMARY KEY, criador TEXT NOT NULL, perguntas TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'espera',
+    inicio INTEGER, criado_em INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS duelo_jogadores (
+    duelo_id TEXT NOT NULL, nome TEXT NOT NULL COLLATE NOCASE, chave TEXT NOT NULL, entrou INTEGER NOT NULL,
+    PRIMARY KEY (duelo_id, nome))`,
+  `CREATE TABLE IF NOT EXISTS duelo_respostas (
+    duelo_id TEXT NOT NULL, idx INTEGER NOT NULL, nome TEXT NOT NULL COLLATE NOCASE, opcao INTEGER NOT NULL, certo INTEGER NOT NULL, t INTEGER NOT NULL,
+    PRIMARY KEY (duelo_id, idx, nome))`,
   `CREATE INDEX IF NOT EXISTS idx_users_xp ON users(xp DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_users_semana ON users(semana, xp_semana DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL`,
 ];
-const N_TABELAS = 5; // as primeiras entradas de SCHEMA são tabelas; o resto são índices
+const N_TABELAS = 8; // as primeiras entradas de SCHEMA são tabelas; o resto são índices
 // Para bases de dados criadas antes destas colunas existirem.
 const MIGRACOES = [
   `ALTER TABLE users ADD COLUMN xp_semana INTEGER NOT NULL DEFAULT 0`,
@@ -377,6 +392,108 @@ export async function onRequest({ request, env, params }) {
           "INSERT OR IGNORE INTO desafio_resultados (desafio_id, nome, certas, total, tempo_ms, criado_em) VALUES (?, ?, ?, ?, ?, ?)"
         ).bind(id, nome, certas, total, tempo, Date.now()).run();
         return json({ ok: true, jaJogou: !r.meta.changes, nome, resultados: await resultadosDesafio(db, id) });
+      }
+    }
+
+    // ----- Desafio do dia -----
+    // O primeiro a abrir o desafio de hoje envia as perguntas; os seguintes recebem as mesmas.
+    if (rota === "diario" && m === "POST") {
+      const body = await lerJson(request);
+      const dia = typeof body?.dia === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.dia) ? body.dia : null;
+      const perto = [-1, 0, 1].map(k => new Date(Date.now() + k * 86400000).toISOString().slice(0, 10));
+      if (!dia || !perto.includes(dia)) return erro("Dia inválido.");
+      const perguntas = body?.perguntas;
+      const valida = Array.isArray(perguntas) && perguntas.length === 10 &&
+        perguntas.every(p => p && typeof p.id === "string" && p.id.length <= 20 && Array.isArray(p.opcoes) &&
+          p.opcoes.length >= 2 && p.opcoes.length <= 4 && p.opcoes.every(o => typeof o === "string" && o.length <= 200));
+      if (!valida) return erro("Desafio inválido.");
+      const id = "D" + dia.replace(/-/g, "");
+      await db.prepare("INSERT OR IGNORE INTO desafios (id, criador, cat, perguntas, criado_em) VALUES (?, 'Desafio do dia', NULL, ?, ?)")
+        .bind(id, JSON.stringify(perguntas.map(p => ({ id: p.id, opcoes: p.opcoes }))), Date.now()).run();
+      return json({ id });
+    }
+
+    // ----- Duelo em direto -----
+    // Cada pergunta dura DUELO_PERGUNTA ms e depois mostra-se o resultado durante DUELO_PAUSA ms.
+    // O relógio é o do servidor: os telemóveis acertam-se pelo "agora" de cada resposta.
+    if (partes[0] === "duelo") {
+      const DUELO_PERGUNTA = 15000, DUELO_PAUSA = 4000, MAX_JOGADORES = 8;
+      const agora = Date.now();
+      if (partes.length === 1 && m === "POST") {
+        await db.prepare("DELETE FROM duelos WHERE criado_em < ?").bind(agora - 86400000).run();
+        await db.prepare("DELETE FROM duelo_jogadores WHERE duelo_id NOT IN (SELECT id FROM duelos)").run();
+        await db.prepare("DELETE FROM duelo_respostas WHERE duelo_id NOT IN (SELECT id FROM duelos)").run();
+        const body = await lerJson(request);
+        const u = await utilizadorDoPedido(request, db);
+        const nome = u ? u.nome : body?.nome?.trim();
+        if (!validarNome(nome)) return erro("Escolhe um nome com 3 a 20 caracteres.");
+        const perguntas = body?.perguntas;
+        const valida = Array.isArray(perguntas) && perguntas.length >= 5 && perguntas.length <= 15 &&
+          perguntas.every(p => p && typeof p.id === "string" && p.id.length <= 20 && Array.isArray(p.opcoes) &&
+            p.opcoes.length >= 2 && p.opcoes.length <= 4 && p.opcoes.every(o => typeof o === "string" && o.length <= 200));
+        if (!valida) return erro("Duelo inválido.");
+        let id;
+        for (let i = 0; i < 5; i++) {
+          id = idCurto(6);
+          const r = await db.prepare("INSERT OR IGNORE INTO duelos (id, criador, perguntas, criado_em) VALUES (?, ?, ?, ?)")
+            .bind(id, nome, JSON.stringify(perguntas.map(p => ({ id: p.id, opcoes: p.opcoes }))), agora).run();
+          if (r.meta.changes) break;
+        }
+        const chave = aleatorio(18);
+        await db.prepare("INSERT INTO duelo_jogadores (duelo_id, nome, chave, entrou) VALUES (?, ?, ?, ?)").bind(id, nome, chave, agora).run();
+        return json({ id, chave, nome });
+      }
+      const id = partes[1];
+      if (!id || !/^[A-Za-z0-9]{4,16}$/.test(id)) return erro("Duelo não encontrado.", 404);
+      const d = await db.prepare("SELECT * FROM duelos WHERE id = ?").bind(id).first();
+      if (!d) return erro("Duelo não encontrado.", 404);
+      const total = JSON.parse(d.perguntas).length;
+      const jogadorDe = async chave => chave ? db.prepare("SELECT * FROM duelo_jogadores WHERE duelo_id = ? AND chave = ?").bind(id, String(chave)).first() : null;
+
+      if (partes.length === 2 && m === "GET") {
+        const { results: jogadores } = await db.prepare("SELECT nome FROM duelo_jogadores WHERE duelo_id = ? ORDER BY entrou").bind(id).all();
+        const fim = d.inicio ? d.inicio + total * (DUELO_PERGUNTA + DUELO_PAUSA) : null;
+        const estado = d.estado === "jogo" && fim && agora >= fim ? "fim" : d.estado;
+        // Só se mostram as respostas das perguntas já fechadas (para ninguém copiar).
+        const fechadas = d.inicio ? Math.floor((agora - d.inicio + DUELO_PAUSA) / (DUELO_PERGUNTA + DUELO_PAUSA)) : 0;
+        const { results: respostas } = await db.prepare("SELECT idx, nome, opcao, certo, t FROM duelo_respostas WHERE duelo_id = ? AND idx < ? ORDER BY t").bind(id, Math.max(0, fechadas)).all();
+        const { results: respondidas } = await db.prepare("SELECT idx, nome FROM duelo_respostas WHERE duelo_id = ? AND idx >= ?").bind(id, Math.max(0, fechadas)).all();
+        return json({ id, criador: d.criador, estado, agora, inicio: d.inicio, duracao: DUELO_PERGUNTA, pausa: DUELO_PAUSA, total,
+          perguntas: d.estado === "espera" ? null : JSON.parse(d.perguntas), jogadores: jogadores.map(j => j.nome), respostas, respondidas });
+      }
+      const body = await lerJson(request);
+      if (partes[2] === "entrar" && m === "POST") {
+        const u = await utilizadorDoPedido(request, db);
+        const nome = u ? u.nome : body?.nome?.trim();
+        if (!validarNome(nome)) return erro("Escolhe um nome com 3 a 20 caracteres.");
+        if (d.estado !== "espera") return erro("Este duelo já começou.", 409);
+        const ja = await db.prepare("SELECT nome FROM duelo_jogadores WHERE duelo_id = ? AND nome = ?").bind(id, nome).first();
+        if (ja) return erro("Já há alguém com esse nome neste duelo. Escolhe outro.", 409);
+        const n = await db.prepare("SELECT COUNT(*) AS n FROM duelo_jogadores WHERE duelo_id = ?").bind(id).first();
+        if (n.n >= MAX_JOGADORES) return erro("Este duelo já está cheio.", 409);
+        const chave = aleatorio(18);
+        await db.prepare("INSERT INTO duelo_jogadores (duelo_id, nome, chave, entrou) VALUES (?, ?, ?, ?)").bind(id, nome, chave, agora).run();
+        return json({ chave, nome });
+      }
+      if (partes[2] === "comecar" && m === "POST") {
+        const j = await jogadorDe(body?.chave);
+        if (!j || j.nome.toLowerCase() !== d.criador.toLowerCase()) return erro("Só quem criou o duelo o pode começar.", 403);
+        const n = await db.prepare("SELECT COUNT(*) AS n FROM duelo_jogadores WHERE duelo_id = ?").bind(id).first();
+        if (n.n < 2) return erro("É preciso pelo menos mais uma pessoa.");
+        await db.prepare("UPDATE duelos SET estado = 'jogo', inicio = ? WHERE id = ? AND estado = 'espera'").bind(agora + 4000, id).run();
+        return json({ ok: true });
+      }
+      if (partes[2] === "responder" && m === "POST") {
+        const j = await jogadorDe(body?.chave);
+        if (!j) return erro("Não estás neste duelo.", 403);
+        const idx = Number.isInteger(body?.idx) ? body.idx : -1;
+        if (d.estado !== "jogo" || !d.inicio || idx < 0 || idx >= total) return erro("Resposta fora de tempo.", 409);
+        const abre = d.inicio + idx * (DUELO_PERGUNTA + DUELO_PAUSA);
+        if (agora < abre - 500 || agora > abre + DUELO_PERGUNTA + 1500) return erro("Resposta fora de tempo.", 409);
+        const opcao = Number.isInteger(body?.opcao) ? Math.max(-1, Math.min(body.opcao, 3)) : -1;
+        await db.prepare("INSERT OR IGNORE INTO duelo_respostas (duelo_id, idx, nome, opcao, certo, t) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(id, idx, j.nome, opcao, body?.certo ? 1 : 0, agora).run();
+        return json({ ok: true, t: agora });
       }
     }
 

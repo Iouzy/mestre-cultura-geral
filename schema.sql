@@ -53,6 +53,32 @@ CREATE TABLE IF NOT EXISTS transferencias (
   expira INTEGER NOT NULL
 );
 
+-- Duelo em direto: salas com as mesmas perguntas para todos; apagam-se ao fim de um dia.
+CREATE TABLE IF NOT EXISTS duelos (
+  id        TEXT PRIMARY KEY,
+  criador   TEXT NOT NULL,
+  perguntas TEXT NOT NULL,                  -- JSON: [{id, opcoes}]
+  estado    TEXT NOT NULL DEFAULT 'espera', -- espera | jogo
+  inicio    INTEGER,                        -- quando abre a primeira pergunta (ms)
+  criado_em INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS duelo_jogadores (
+  duelo_id TEXT NOT NULL,
+  nome     TEXT NOT NULL COLLATE NOCASE,
+  chave    TEXT NOT NULL,                   -- segredo de cada jogador (para responder)
+  entrou   INTEGER NOT NULL,
+  PRIMARY KEY (duelo_id, nome)
+);
+CREATE TABLE IF NOT EXISTS duelo_respostas (
+  duelo_id TEXT NOT NULL,
+  idx      INTEGER NOT NULL,
+  nome     TEXT NOT NULL COLLATE NOCASE,
+  opcao    INTEGER NOT NULL,
+  certo    INTEGER NOT NULL,
+  t        INTEGER NOT NULL,                -- hora do servidor (quem acerta primeiro ganha o ponto)
+  PRIMARY KEY (duelo_id, idx, nome)
+);
+
 CREATE INDEX IF NOT EXISTS idx_users_xp ON users(xp DESC);
 CREATE INDEX IF NOT EXISTS idx_users_semana ON users(semana, xp_semana DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);

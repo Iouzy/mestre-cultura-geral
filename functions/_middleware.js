@@ -31,7 +31,7 @@ export async function onRequest(context) {
     if (!d) return resposta;
     const n = (() => { try { return JSON.parse(d.perguntas).length; } catch (_) { return 10; } })();
     const tema = d.cat && AREAS[d.cat] ? `de ${AREAS[d.cat]}` : "de cultura geral";
-    const titulo = `${d.criador} desafia-te: ${n} perguntas ${tema}`;
+    const titulo = /^D\d{8}$/.test(id) ? `Desafio do dia: ${n} perguntas ${tema}` : `${d.criador} desafia-te: ${n} perguntas ${tema}`;
     const descricao = "Responde às mesmas perguntas e vê quem sabe mais. Ganha quem acertar mais; em caso de empate, quem for mais rápido.";
     return new HTMLRewriter()
       .on("title", new Titulo(`${titulo} | Mestre da Cultura Geral`))

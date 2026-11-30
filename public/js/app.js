@@ -48,8 +48,10 @@ const baralhar = arr => {
 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => Number(n || 0).toLocaleString("pt-PT");
-const hoje = () => new Date().toISOString().slice(0, 10);
-const ontem = () => new Date(Date.now() - DIA).toISOString().slice(0, 10);
+// Dia pela hora local de quem joga (não UTC): no verão, jogar à meia-noite e meia já conta para o dia novo.
+const dataLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hoje = () => dataLocal(new Date());
+const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dataLocal(d); };
 const nivelDe = xp => Math.floor(Math.sqrt(xp / 50)) + 1;
 const fmtTempo = ms => (ms / 1000).toFixed(1).replace(".", ",") + " s";
 const plural = (n, um, varios) => `${fmt(n)} ${n === 1 ? um : varios}`;
@@ -169,7 +171,10 @@ function juntar(a, b) {
            marcos: juntarMarcos(a.marcos, b.marcos),
            conquistas: juntarConquistas(a.conquistas, b.conquistas),
            mapa: juntarMapa(a.mapa, b.mapa),
-           mapaNomes: Math.max(a.mapaNomes || 0, b.mapaNomes || 0) };
+           mapaNomes: Math.max(a.mapaNomes || 0, b.mapaNomes || 0),
+           mapaXp: juntarMapaXp(a.mapaXp, b.mapaXp),
+           recordes: juntarRecordes(a.recordes, b.recordes),
+           diario: (a.diario?.dia || "") >= (b.diario?.dia || "") ? a.diario : b.diario };
 }
 function juntarDias(a = {}, b = {}) {
   const r = { ...a };
@@ -232,9 +237,10 @@ function atualizarTopo() {
 }
 
 function marcarNav(r) {
-  for (const [id, nome] of [["nav-conquistas", "conquistas"], ["nav-estatisticas", "estatisticas"], ["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
+  for (const [id, nome] of [["nav-jogos", "jogos"], ["nav-conquistas", "conquistas"], ["nav-estatisticas", "estatisticas"], ["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
     const a = document.getElementById(id);
-    if (r === nome) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (!a) continue;
+    if (r === nome || (nome === "jogos" && ["jogo", "duelo", "diario"].includes(r))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
 }
 
@@ -311,6 +317,29 @@ function ganharXP(n, nomes = 0) {
   anotarDia({ xp: n });
 }
 
+// No mapa, cada nome (e o bónus de cada jogo) só dá XP uma vez por semana, para não se repetir
+// o mesmo jogo só pelo XP. A semana começa à segunda-feira (UTC), como no ranking semanal.
+function semanaAtual(agora = new Date()) {
+  const d = new Date(Date.UTC(agora.getUTCFullYear(), agora.getUTCMonth(), agora.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+function xpMapaLivre(chave) {
+  const m = estado.mapaXp;
+  return !(m && m.semana === semanaAtual() && m.ids && m.ids[chave]);
+}
+function gastarXpMapa(chave) {
+  const sem = semanaAtual();
+  if (!estado.mapaXp || estado.mapaXp.semana !== sem) estado.mapaXp = { semana: sem, ids: {} };
+  estado.mapaXp.ids[chave] = 1;
+}
+function juntarMapaXp(a, b) {
+  if (!a?.semana) return b || undefined;
+  if (!b?.semana) return a;
+  if (a.semana !== b.semana) return a.semana > b.semana ? a : b;
+  return { semana: a.semana, ids: { ...(a.ids || {}), ...(b.ids || {}) } };
+}
+
 function anotarDia({ r = 0, c = 0, xp = 0 }) {
   estado.dias = estado.dias || {};
   const dia = estado.dias[hoje()] || (estado.dias[hoje()] = { r: 0, c: 0, xp: 0 });
@@ -375,6 +404,7 @@ function irPara(caminho) {
 
 function rota() {
   sairSessao();
+  sairJogo();
   navId++;
   const [r, a] = partesRota();
   marcarNav(r);
@@ -388,6 +418,10 @@ function rota() {
     case "ranking": return ecraRanking();
     case "estatisticas": return ecraEstatisticas();
     case "conquistas": return ecraConquistas();
+    case "jogos": return ecraJogos(a);
+    case "jogo": return abrirJogo(a, partesRota().slice(2));
+    case "diario": return abrirDesafioDoDia();
+    case "duelo": return ecraDuelo(a);
     case "conta":
       if (conta) return ecraMinhaConta();
       if (a === "recuperar") return ecraRecuperar();
@@ -443,13 +477,20 @@ function ecraInicio() {
         <button class="btn principal grande" type="button" id="perguntas">${icone("play")}Começar perguntas${g.devidas ? ` (${fmt(Math.min(g.devidas, 15))} para rever)` : ""}</button>
         ${prox ? `<button class="btn grande" type="button" id="aprender">${icone("book")}Aprender com uma lição</button>` : ""}
       </div>
-      <div class="mais-modos">
-        <button class="botao-texto" type="button" id="relampago">${icone("timer")}Relâmpago de 60 segundos</button>
-        <button class="botao-texto" type="button" id="mistura">${icone("shuffle")}Mistura de tudo</button>
-        <a class="botao-texto" href="#/mapa">${icone("map")}Mapa do mundo</a>
-        <button class="botao-texto" type="button" id="bandeiras">${icone("flag")}Bandeiras do mundo</button>
-        <a class="botao-texto" href="#/desafiar">${icone("swords")}Desafiar um amigo</a>
-      </div>
+    </section>
+
+    <a class="diario-cartao" href="#/diario">
+      <span class="diario-icone">${icone("calendar")}</span>
+      <span><b>Desafio do dia</b>
+        <span class="sub">${estado.diario?.dia === hoje()
+          ? `Já jogaste hoje: ${fmt(estado.diario.certas)} de ${fmt(estado.diario.total)}. Vê o placar.`
+          : "As mesmas 10 perguntas para toda a gente. Só uma tentativa."}</span></span>
+      ${icone("chevron")}
+    </a>
+
+    <section class="secao" aria-labelledby="h-jogos">
+      <div class="secao-cabeca"><h2 id="h-jogos">Jogos de hoje</h2><a class="link" href="#/jogos">Ver todos os jogos</a></div>
+      <ul class="modos">${jogosEmDestaque().map(linhaJogo).join("")}</ul>
     </section>
 
     ${conta && semCodigo ? `<div class="aviso">${icone("key")}<div>
@@ -489,9 +530,7 @@ function ecraInicio() {
   document.getElementById("perguntas").onclick = () => iniciarQuiz(null, 15, "Treino do dia");
   const ap = document.getElementById("aprender");
   if (ap) ap.onclick = () => ecraEstudo(proximaLicao());
-  document.getElementById("bandeiras").onclick = iniciarBandeiras;
-  document.getElementById("mistura").onclick = () => iniciarQuiz(null, 20, "Mistura de tudo", { misturar: true });
-  document.getElementById("relampago").onclick = () => iniciarQuiz(null, 100, "Relâmpago", { segundos: 60 });
+  ligarJogos();
 }
 
 // ---------- Ecrã da área ----------
@@ -525,7 +564,7 @@ function ecraArea(cat) {
         <li><button class="modo" type="button" id="m-quiz">${icone("list")}<span><b>Quiz de 10 perguntas</b><span>Escolha múltipla, com explicação depois de cada resposta.</span></span></button></li>
         <li><button class="modo" type="button" id="m-longo">${icone("dumbbell")}<span><b>Treino intenso de 25 perguntas</b><span>Para avançar depressa nesta área.</span></span></button></li>
         <li><button class="modo" type="button" id="m-cartoes">${icone("layers")}<span><b>Cartões</b><span>Lê a pergunta, pensa, vira o cartão e diz se sabias.</span></span></button></li>
-        ${cat === "geografia" ? `<li><a class="modo" href="#/mapa">${icone("map")}<span><b>Mapa do mundo</b><span>Escreve todos os países de cada continente e vê-os acender no mapa.</span></span></a></li>` : ""}
+        ${JOGOS.filter(j => j.areas && j.areas.includes(cat)).map(linhaJogo).join("")}
         <li><a class="modo" href="#/ler/${cat}">${icone("book")}<span><b>Ler tudo</b><span>Todas as respostas desta área, como apontamentos.</span></span></a></li>
         <li><a class="modo" href="#/licoes/${cat}">${icone("cap")}<span><b>Todas as lições</b><span>${fmt(minhas.filter(licaoFeita).length)} de ${fmt(minhas.length)} concluídas.</span></span></a></li>
       </ul>
@@ -535,6 +574,7 @@ function ecraArea(cat) {
   document.getElementById("m-quiz").onclick = () => iniciarQuiz(cat, 10, c.nome);
   document.getElementById("m-longo").onclick = () => iniciarQuiz(cat, 25, c.nome);
   document.getElementById("m-cartoes").onclick = () => iniciarCartoes(cat);
+  ligarJogos();
 }
 
 // ---------- Sessões (quiz, lição, cartões) ----------
@@ -620,8 +660,12 @@ function mostrarPergunta() {
   const nota = p.repeticao ? "Outra vez" : !r ? "Nova" : (r.caixa === 0 && r.erradas) ? "Já erraste esta" : "";
   const contador = sessao.segundos
     ? `<span class="tempo" id="tempo">${Math.max(0, Math.ceil((sessao.fim - Date.now()) / 1000))} s</span> <span class="sub">${plural(sessao.certas, "certa", "certas")}</span>`
+    : sessao.vidas != null
+    ? `<span class="vidas" aria-label="${plural(sessao.vidas, "vida", "vidas")}">${[0, 1, 2].map(k => `<span class="vida${k < sessao.vidas ? "" : " perdida"}">${icone("heart")}</span>`).join("")}</span> <span class="sub">${plural(sessao.certas, "certa", "certas")}</span>`
+    : sessao.escada ? `Degrau ${fmt(sessao.i + 1)} de ${fmt(sessao.perguntas.length)}`
     : `${fmt(sessao.i + 1)} de ${fmt(sessao.perguntas.length)}`;
-  const progresso = sessao.segundos ? (sessao.fim - Date.now()) / (sessao.segundos * 10) : sessao.i / sessao.perguntas.length * 100;
+  const progresso = sessao.segundos ? (sessao.fim - Date.now()) / (sessao.segundos * 10)
+    : sessao.vidas != null ? sessao.vidas / 3 * 100 : sessao.i / sessao.perguntas.length * 100;
   const pais = paisDe(p);
   const imagem = p.fonte === "bandeiras" ? imgBandeira(pais, "bandeira-grande", "Bandeira por identificar")
     : (!p.inv && pais && FONTES_PAIS_A.has(p.fonte)) ? imgBandeira(pais) : "";
@@ -631,12 +675,23 @@ function mostrarPergunta() {
       ${imagem}
       <h1 class="pergunta">${esc(p.q)}</h1>
       ${nota ? `<p class="nota">${nota}</p>` : ""}
+      ${sessao.escada ? `<p class="nota">${[5, 10, 15].includes(sessao.i + 1) ? `${icone("shield")}Patamar seguro: se acertares, já não desces abaixo do degrau ${sessao.i + 1}.` : patamarSeguro(sessao.i) ? `Patamar seguro: degrau ${fmt(patamarSeguro(sessao.i))}.` : "Ainda sem patamar seguro: o primeiro é o degrau 5."}</p>` : ""}
       <ul class="opcoes">
         ${sessao.opcoes.map((o, k) => `<li><button class="opcao" type="button" data-k="${k}" aria-keyshortcuts="${k + 1}"><span class="tecla" aria-hidden="true">${k + 1}</span><span>${esc(maiuscula(o))}</span></button></li>`).join("")}
       </ul>
+      ${sessao.ajuda5050 ? `<div class="botoes" style="margin-top:16px"><button class="btn" type="button" id="ajuda5050">${icone("split")}50/50<span class="sub pequeno">tira duas erradas, uma vez por jogo</span></button></div>` : ""}
     </div>
     <div id="fb" class="painel" aria-live="polite"></div>`, { titulo: sessao.nome, sessao: true, foco: true });
   main.querySelectorAll(".opcao").forEach(b => b.onclick = () => responder(+b.dataset.k));
+  const ajuda = document.getElementById("ajuda5050");
+  if (ajuda) ajuda.onclick = () => {
+    sessao.ajuda5050 = false;
+    ajuda.parentElement.remove();
+    const erradas = baralhar([...main.querySelectorAll(".opcao")].filter(b => sessao.opcoes[+b.dataset.k] !== p.a)).slice(0, 2);
+    erradas.forEach(b => { b.disabled = true; b.classList.add("apagada", "tirada"); });
+    anunciar("Tirámos duas respostas erradas.");
+    main.querySelector(".opcao:not(:disabled)")?.focus();
+  };
   const sair = document.getElementById("sair");
   if (sair) sair.onclick = terminarSessao;
 }
@@ -653,11 +708,18 @@ function responder(k) {
     s.feitas++;
     if (certo) s.certas++; else s.erros.push(p);
   }
+  if (s.vidas != null && !certo) s.vidas--;
+  if (s.escada) {
+    if (!certo) { s.caiu = s.i + 1; s.degrauFinal = patamarSeguro(s.i); }
+    else if (s.i + 1 >= s.perguntas.length) s.degrauFinal = s.perguntas.length;
+  }
+  // Sobrevivência sem fim: junta mais perguntas quando estão a acabar.
+  if (s.vidas != null && s.i + 5 > s.perguntas.length) s.perguntas.push(...baralhar(BANCO).slice(0, 50));
   s.seguidas = certo ? s.seguidas + 1 : 0;
   s.melhorSeguidas = Math.max(s.melhorSeguidas, s.seguidas);
   // Erros voltam no fim da sessão (nas lições, até acertares).
   let volta = false;
-  if (!certo && !s.desafio && !s.segundos && (s.licao || !p.repeticao)) {
+  if (!certo && !s.desafio && !s.segundos && s.vidas == null && !s.escada && (s.licao || !p.repeticao)) {
     s.perguntas.push({ ...p, repeticao: true });
     volta = true;
   }
@@ -676,7 +738,7 @@ function responder(k) {
   }
 
   const facto = factoDe(p);
-  const ultima = s.i + 1 >= s.perguntas.length;
+  const ultima = s.i + 1 >= s.perguntas.length || s.vidas === 0 || (s.escada && !certo);
   const texto = !ultima ? "Seguinte" : s.licao ? "Terminar a lição" : "Ver resultado";
   const pais = paisDe(p);
   const bandeiraFb = pais && (p.inv || FONTES_PAIS_B.has(p.fonte)) ? imgBandeira(pais, "bandeira-peq", `Bandeira ${prep("de", pais)}`) : "";
@@ -712,6 +774,7 @@ function responder(k) {
 
 function avancar() {
   if (!sessao || sessao.terminada) return;
+  if (sessao.vidas === 0 || (sessao.escada && sessao.caiu)) return mostrarResultado();
   sessao.i++;
   if (sessao.i >= sessao.perguntas.length) return mostrarResultado();
   mostrarPergunta();
@@ -748,6 +811,9 @@ function mostrarResultado() {
   if (s.nome === "Pontos fracos" && n) marcar("fracos", "+1");
   verificarConquistas({ silencioso: true, destino: s });
   guardar();
+  if (s.escada && s.degrauFinal == null) s.degrauFinal = patamarSeguro(s.i);
+  const extra = s.aoTerminar ? s.aoTerminar(s) : "";
+  if (extra) guardar();
   const msg = !n ? "Não respondeste a nenhuma pergunta." : pct >= 90 ? "Excelente." : pct >= 70 ? "Muito bem." : pct >= 50 ? "Bom caminho." : "Os erros também ensinam.";
   const erros = s.erros;
   render(`
@@ -755,9 +821,10 @@ function mostrarResultado() {
       <p class="sub">${esc(s.nome)}</p>
       <h1 class="titulo" style="margin-top:8px">${msg}</h1>
       <p class="resultado-num" style="margin-top:20px">${fmt(s.certas)} <small>de ${fmt(n)} ${n === 1 ? "certa" : "certas"}</small></p>
+      ${extra}
       ${blocoConquistas(s)}
       <div class="botoes">
-        ${erros.length
+        ${erros.length && s.vidas == null && !s.escada
           ? `<button class="btn principal grande" type="button" id="erros">${icone("rotate")}Repetir os erros (${fmt(erros.length)})</button>
              <button class="btn grande" type="button" id="denovo">Jogar outra vez</button>`
           : `<button class="btn principal grande" type="button" id="denovo">Jogar outra vez</button>`}
@@ -1301,7 +1368,7 @@ function calcularEstatisticas() {
     if (i < 14) previsao[i]++;
   }
   const dias = estado.dias || {};
-  const diasAtivos = Object.values(dias).filter(d => d.r > 0).length;
+  const diasAtivos = Object.values(dias).filter(d => d.r > 0 || d.xp > 0).length;
   return { certas, erradas, respostas: certas + erradas, caixas, porCat, fracos, previsao, dias, diasAtivos };
 }
 
@@ -1314,15 +1381,26 @@ function blocoCalendario(dias) {
   const celulas = [];
   const meses = [];
   let total = 0, ativos = 0;
+  // Dias da sequência atual: contam como ativos mesmo antes de existir o registo diário.
+  const daSequencia = new Set();
+  if (estado.ultimoDia === hoje() || estado.ultimoDia === ontem()) {
+    const u = new Date(estado.ultimoDia + "T00:00:00Z").getTime();
+    for (let k = 0; k < (estado.streak || 0); k++) daSequencia.add(new Date(u - k * DIA).toISOString().slice(0, 10));
+  }
   for (let t = inicio.getTime(), col = 0; t <= fim.getTime(); t += DIA) {
     const d = new Date(t);
     const chave = d.toISOString().slice(0, 10);
     const v = dias[chave];
     const n = v ? v.r : 0;
-    total += n; if (n) ativos++;
+    const xpJogos = v && !n ? v.xp : 0;   // dias só com jogos (ex.: mapa), sem perguntas
+    const semRegisto = !v && daSequencia.has(chave);
+    total += n; if (n || xpJogos || semRegisto) ativos++;
     if (segunda(d) === 0 && d.getUTCDate() <= 7) meses.push({ col: Math.floor((t - inicio.getTime()) / DIA / 7), nome: MESES[d.getUTCMonth()] });
-    const dica = n ? `${dataCurta(d)}: ${plural(n, "resposta", "respostas")}, ${pct(v.c, n)}% certas` : `${dataCurta(d)}: sem atividade`;
-    celulas.push(`<span class="dia n${nivel(n)}" data-dica="${dica}"></span>`);
+    const dica = n ? `${dataCurta(d)}: ${plural(n, "resposta", "respostas")}, ${pct(v.c, n)}% certas`
+      : xpJogos ? `${dataCurta(d)}: ${fmt(xpJogos)} XP em jogos`
+      : semRegisto ? `${dataCurta(d)}: jogaste (antes do registo diário)`
+      : `${dataCurta(d)}: sem atividade`;
+    celulas.push(`<span class="dia n${n ? nivel(n) : (xpJogos || semRegisto) ? 1 : 0}" data-dica="${dica}"></span>`);
   }
   const primeiro = Object.keys(dias).sort()[0];
   return `
@@ -1659,13 +1737,13 @@ async function ecraDesafio(id, comecarJa = false) {
 
   const perguntas = desafio.perguntas.map(q => BANCO_POR_ID.get(q.id) && { ...BANCO_POR_ID.get(q.id), opcoesFixas: q.opcoes }).filter(Boolean);
   const comecar = () => {
-    novaSessao({ desafio, nome: `Desafio de ${desafio.criador}`, perguntas });
+    novaSessao({ desafio, nome: ehDiario(desafio) ? "Desafio do dia" : `Desafio de ${desafio.criador}`, perguntas });
     mostrarPergunta();
   };
   if (comecarJa && nomeGuardado()) return comecar();
   render(`
-    <h1 class="titulo"><span translate="no">${esc(desafio.criador)}</span> desafia-te</h1>
-    <p class="sub">${plural(perguntas.length, "pergunta", "perguntas")}, tema ${esc(nomeTema(desafio.cat))}. Ganha quem acertar mais; em caso de empate, quem responder mais depressa. Só tens uma tentativa.</p>
+    <h1 class="titulo">${ehDiario(desafio) ? "Desafio do dia" : `<span translate="no">${esc(desafio.criador)}</span> desafia-te`}</h1>
+    <p class="sub">${ehDiario(desafio) ? "As mesmas perguntas para toda a gente, hoje. " : ""}${plural(perguntas.length, "pergunta", "perguntas")}, tema ${esc(nomeTema(desafio.cat))}. Ganha quem acertar mais; em caso de empate, quem responder mais depressa. Só tens uma tentativa.</p>
     ${resultados.length ? `<p class="sub" style="margin-top:8px">Já jogaram: <span translate="no">${esc(listaPt(resultados.map(r => r.nome)))}</span>.</p>` : ""}
     <form class="formulario" id="form" novalidate>
       ${campoNomeDesafio()}
@@ -1689,6 +1767,12 @@ async function ecraDesafio(id, comecarJa = false) {
 async function terminarDesafio(s) {
   sessao = null;
   const { desafio, certas, perguntas, tempo, erros } = s;
+  if (ehDiario(desafio)) {
+    const d = desafio.id.slice(1);
+    estado.diario = { dia: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`, certas, total: perguntas.length };
+    marcar("diarios", "+1");
+    guardar();
+  }
   render(`<h1 class="titulo">${fmt(certas)} de ${fmt(perguntas.length)}</h1><p class="sub" role="status" style="margin-top:12px">A enviar o resultado…</p>`,
     { titulo: "Desafio", sessao: true });
   try {
@@ -1715,7 +1799,7 @@ function ecraResultadosDesafio(desafio, resultados, meu = null, erros = []) {
   const tituloR = pos === 0 && resultados.length > 1 ? "Estás a ganhar" : pos === 0 ? "Fizeste o primeiro resultado" : pos > 0 ? `Estás em ${pos + 1}.º lugar` : "Resultados";
   render(`
     <div class="resultado">
-      <p class="sub">Desafio de <span translate="no">${esc(desafio.criador)}</span>, tema ${esc(nomeTema(desafio.cat))}</p>
+      <p class="sub">${ehDiario(desafio) ? `Desafio do dia, ${dataCurta(new Date(desafio.id.slice(1).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3") + "T00:00:00Z"))}` : `Desafio de <span translate="no">${esc(desafio.criador)}</span>, tema ${esc(nomeTema(desafio.cat))}`}</p>
       <h1 class="titulo" style="margin-top:8px">${tituloR}</h1>
       ${meu ? `<p class="resultado-num" style="margin-top:20px">${fmt(meu.certas)} <small>de ${fmt(meu.total)} em ${fmtTempo(meu.tempo)}</small></p>` : ""}
       <table class="tabela" style="margin-top:28px">
