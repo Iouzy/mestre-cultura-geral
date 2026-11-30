@@ -48,8 +48,10 @@ const baralhar = arr => {
 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => Number(n || 0).toLocaleString("pt-PT");
-const hoje = () => new Date().toISOString().slice(0, 10);
-const ontem = () => new Date(Date.now() - DIA).toISOString().slice(0, 10);
+// Dia pela hora local de quem joga (não UTC): no verão, jogar à meia-noite e meia já conta para o dia novo.
+const dataLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hoje = () => dataLocal(new Date());
+const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dataLocal(d); };
 const nivelDe = xp => Math.floor(Math.sqrt(xp / 50)) + 1;
 const fmtTempo = ms => (ms / 1000).toFixed(1).replace(".", ",") + " s";
 const plural = (n, um, varios) => `${fmt(n)} ${n === 1 ? um : varios}`;
