@@ -1703,12 +1703,114 @@ function iniciarDeAaB() {
 //  como o mapa; o que acertas acende a dourado.
 // =====================================================================
 const PARTES_CORPO = { orgaos: ORGAOS, ossos: OSSOS };
-function svgCorpo(tipo) {
+const nomeParte = (nome) => maiuscula(semArtigo(nome));
+// No jogo as partes não têm nome (nem tooltip nem aria-label), senão davam a resposta.
+function svgCorpo(tipo, { jogo = false } = {}) {
   const partes = PARTES_CORPO[tipo];
-  return `<svg class="corpo-svg ${tipo}" viewBox="0 0 200 525" role="img" aria-label="Corpo humano, ${tipo === "orgaos" ? "órgãos" : "esqueleto"}">
+  return `<svg class="corpo-svg ${tipo}" viewBox="0 0 200 525" role="group" aria-label="Corpo humano, ${tipo === "orgaos" ? "órgãos" : "esqueleto"}">
     <g class="contorno">${CORPO_CONTORNO}</g>
-    ${partes.map(([id, nome, formas]) => `<g class="parte" data-id="${id}"><title>${esc(maiuscula(nome.replace(/^(o|a|os|as) /, "")))}</title>${formas}</g>`).join("")}
+    ${partes.map(([id, nome, formas]) => `<g class="parte" data-id="${id}" tabindex="0" role="button"${jogo ? "" : ` aria-label="${esc(nomeParte(nome))}"`}>${formas}</g>`).join("")}
+    <g class="rotulos" aria-hidden="true"></g>
   </svg>`;
+}
+
+// Escolher partes do desenho com tolerância: se o toque falhar por pouco,
+// fica a parte mais próxima (até TOLERANCIA_CORPO px de ecrã). Com rato,
+// a parte que vai ser escolhida acende antes do clique.
+const TOLERANCIA_CORPO = 16;
+function parteNoPonto(svg, cx, cy) {
+  const m = svg.getScreenCTM();
+  if (!m) return null;
+  const p = new DOMPoint(cx, cy).matrixTransform(m.inverse());
+  const raio = TOLERANCIA_CORPO / m.a;
+  // Só contam as formas visíveis: as áreas de toque invisíveis dos ossos finos
+  // tapariam a borda das partes vizinhas.
+  const candidatas = [...svg.querySelectorAll(".parte")].map(g => ({
+    g, formas: [...g.querySelectorAll("rect, ellipse, circle, path")].filter(f => {
+      if (f.classList.contains("deco") || f.classList.contains("toque")) return false;
+      const b = f.getBBox();
+      return p.x > b.x - raio && p.x < b.x + b.width + raio && p.y > b.y - raio && p.y < b.y + b.height + raio;
+    }),
+  })).filter(c => c.formas.length);
+  // Linhas (ossos finos) contam só pelo traço; as outras formas também pelo interior.
+  const toca = (f, x, y) => { const q = new DOMPoint(x, y); return f.isPointInStroke(q) || (!f.classList.contains("osso-linha") && f.isPointInFill(q)); };
+  // Toque em cheio: se cair em duas partes (na borda de uma), ganha a que o tem
+  // no interior; em empate, a mais pequena.
+  const q = new DOMPoint(p.x, p.y);
+  const area = c => c.formas.reduce((t, f) => { const b = f.getBBox(); return t + b.width * b.height; }, 0);
+  const diretas = candidatas.map(c => ({ c, dentro: c.formas.some(f => !f.classList.contains("osso-linha") && f.isPointInFill(q)), toca: c.formas.some(f => toca(f, p.x, p.y)) }))
+    .filter(d => d.toca).sort((u, v) => (v.dentro - u.dentro) || (area(u.c) - area(v.c)));
+  if (diretas.length) return { g: diretas[0].c.g };
+  // Anéis à volta do toque, do mais perto para o mais longe; ganha a parte com
+  // mais pontos no primeiro anel que toca alguma.
+  for (let k = 1; k <= 8; k++) {
+    const r = raio * k / 8, n = 8 + k * 4;
+    let melhor = null, max = 0;
+    for (const c of candidatas) {
+      let pts = 0;
+      for (let i = 0; i < n; i++) {
+        const ang = i / n * Math.PI * 2;
+        if (c.formas.some(f => toca(f, p.x + Math.cos(ang) * r, p.y + Math.sin(ang) * r))) pts++;
+      }
+      if (pts > max) { max = pts; melhor = c.g; }
+    }
+    if (melhor) return { g: melhor };
+  }
+  return null;
+}
+// Etiqueta com o nome junto à parte (na forma mais perto do toque).
+function rotularParte(svg, g, texto, classe = "") {
+  const caixa = svg.querySelector(".rotulos");
+  const m = svg.getScreenCTM();
+  if (!caixa || !m) return;
+  const formas = [...g.querySelectorAll("rect, ellipse, circle, path")].filter(f => !f.classList.contains("deco") && !f.classList.contains("toque"));
+  const ref = g._toque;
+  const centro = f => { const b = f.getBBox(); return { x: b.x + b.width / 2, y: b.y, b }; };
+  let c = centro(formas[0]);
+  if (ref) c = formas.map(centro).sort((u, v) => Math.hypot(u.x - ref.x, u.b.y + u.b.height / 2 - ref.y) - Math.hypot(v.x - ref.x, v.b.y + v.b.height / 2 - ref.y))[0];
+  const tam = 13 / m.a, folga = 5 / m.a;
+  const ns = "http://www.w3.org/2000/svg";
+  const grupo = document.createElementNS(ns, "g");
+  grupo.setAttribute("class", `rotulo ${classe}`);
+  const fundo = document.createElementNS(ns, "rect"), t = document.createElementNS(ns, "text");
+  t.textContent = texto;
+  t.setAttribute("font-size", tam);
+  grupo.append(fundo, t);
+  caixa.append(grupo);
+  const larg = t.getComputedTextLength() + folga * 2, alt = tam + folga * 1.6;
+  // Posições a tentar: por cima, por baixo, à esquerda, à direita; fica a primeira que cabe sem tapar outra etiqueta.
+  const outras = [...caixa.querySelectorAll(".rotulo rect")].filter(r => r !== fundo).map(r => r.getBBox());
+  const meio = c.b.y + c.b.height / 2 - alt / 2;
+  const opcoes = [[c.x - larg / 2, c.y - alt - folga], [c.x - larg / 2, c.b.y + c.b.height + folga],
+    [c.b.x - larg - folga, meio], [c.b.x + c.b.width + folga, meio]].map(([x, y]) => [Math.min(Math.max(x, 1), 199 - larg), Math.min(Math.max(y, 1), 524 - alt)]);
+  const livre = ([x, y]) => outras.every(o => x + larg <= o.x || x >= o.x + o.width || y + alt <= o.y || y >= o.y + o.height);
+  const [x, y] = opcoes.find(livre) || opcoes[1];
+  fundo.setAttribute("x", x); fundo.setAttribute("y", y); fundo.setAttribute("width", larg); fundo.setAttribute("height", alt); fundo.setAttribute("rx", alt / 2);
+  t.setAttribute("x", x + larg / 2); t.setAttribute("y", y + alt / 2);
+}
+function ligarCorpo(svg, escolher) {
+  const ponto = (e) => {
+    const r = parteNoPonto(svg, e.clientX, e.clientY);
+    if (r) { const m = svg.getScreenCTM(); r.g._toque = m && new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); }
+    return r && r.g;
+  };
+  svg.addEventListener("click", e => { const g = ponto(e); if (g) escolher(g); });
+  svg.addEventListener("keydown", e => {
+    const g = e.target.closest && e.target.closest(".parte");
+    if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); g._toque = null; escolher(g); }
+  });
+  let pedido = 0;
+  svg.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse" || pedido) return;
+    pedido = requestAnimationFrame(() => {
+      pedido = 0;
+      const g = ponto(e);
+      svg.querySelectorAll(".parte.perto").forEach(x => x !== g && x.classList.remove("perto"));
+      if (g) g.classList.add("perto");
+      svg.classList.toggle("aponta", !!g);
+    });
+  });
+  svg.addEventListener("pointerleave", () => { svg.querySelectorAll(".parte.perto").forEach(x => x.classList.remove("perto")); svg.classList.remove("aponta"); });
 }
 
 function ecraCorpo() {
@@ -1729,12 +1831,17 @@ function ecraCorpo() {
       <button class="btn grande" type="button" id="jogar-ossos">${icone("play")}Jogar: onde está o osso?</button>
     </div>`, { titulo: "Corpo humano" });
   let tipo = "orgaos";
-  const ligar = () => main.querySelectorAll(".corpo-svg .parte").forEach(g => g.onclick = () => {
-    main.querySelectorAll(".corpo-svg .parte.sel").forEach(x => x.classList.remove("sel"));
-    g.classList.add("sel");
-    const [, nome, , info] = PARTES_CORPO[tipo].find(p => p[0] === g.dataset.id);
-    document.getElementById("corpo-info").innerHTML = `<p class="corpo-nome">${esc(maiuscula(semArtigo(nome)))}</p><p class="sub">${esc(info)}</p>`;
-  });
+  const ligar = () => {
+    const svg = main.querySelector(".corpo-svg");
+    ligarCorpo(svg, g => {
+      svg.querySelectorAll(".parte.sel").forEach(x => x.classList.remove("sel"));
+      svg.querySelector(".rotulos").innerHTML = "";
+      g.classList.add("sel");
+      const [, nome, , info] = PARTES_CORPO[tipo].find(p => p[0] === g.dataset.id);
+      rotularParte(svg, g, nomeParte(nome));
+      document.getElementById("corpo-info").innerHTML = `<p class="corpo-nome">${esc(nomeParte(nome))}</p><p class="sub">${esc(info)}</p>`;
+    });
+  };
   ligar();
   main.querySelectorAll("[data-vista]").forEach(b => b.onclick = () => {
     tipo = b.dataset.vista;
@@ -1754,15 +1861,25 @@ function iniciarCorpo(tipo) {
     gerar: () => baralhar(partes).slice(0, RONDAS).map(p => ({ p })),
     html: r => `<h1 class="pergunta">Onde ${/^(os|as) /.test(r.p[1]) ? "estão" : "está"} ${esc(r.p[1])}?</h1>
       <p class="sub pequeno">Toca no desenho.</p>
-      <div class="corpo-quadro so-desenho">${svgCorpo(tipo)}</div>`,
-    ligar: r => main.querySelectorAll(".corpo-svg .parte").forEach(g => g.onclick = () => {
-      if (jogo.respondida) return;
-      const certo = g.dataset.id === r.p[0];
-      main.querySelector(`.corpo-svg .parte[data-id="${r.p[0]}"]`).classList.add("alvo");
-      if (!certo) g.classList.add("errado");
-      const tocado = partes.find(p => p[0] === g.dataset.id);
-      respostaRonda(certo, { texto: `${certo ? "" : `Tocaste ${esc(prep("em", semArtigo(tocado[1])))}. `}${esc(maiuscula(semArtigo(r.p[1])))}: ${esc(r.p[3])}` });
-    }),
+      <div class="corpo-quadro so-desenho">${svgCorpo(tipo, { jogo: true })}</div>`,
+    ligar: r => {
+      const svg = main.querySelector(".corpo-svg");
+      ligarCorpo(svg, g => {
+        if (jogo.respondida) return;
+        const certo = g.dataset.id === r.p[0];
+        const alvo = svg.querySelector(`.parte[data-id="${r.p[0]}"]`);
+        alvo.classList.add("alvo");
+        svg.classList.add("respondida");
+        if (!certo) {
+          g.classList.add("errado");
+          rotularParte(svg, g, nomeParte(partes.find(p => p[0] === g.dataset.id)[1]), "errado");
+          alvo._toque = null;
+        }
+        rotularParte(svg, alvo, nomeParte(r.p[1]), "certo");
+        const tocado = partes.find(p => p[0] === g.dataset.id);
+        respostaRonda(certo, { texto: `${certo ? "" : `Tocaste ${esc(prep("em", semArtigo(tocado[1])))}. `}${esc(nomeParte(r.p[1]))}: ${esc(r.p[3])}` });
+      });
+    },
     falha: r => `<li><p class="q">Onde ${/^(os|as) /.test(r.p[1]) ? "estão" : "está"} ${esc(r.p[1])}?</p><p class="porque">${esc(r.p[3])}</p></li>`,
   });
 }

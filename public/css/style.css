@@ -1014,21 +1014,33 @@ button.elemento:disabled { cursor: default; }
 .escrever .btn { padding: 0 14px; }
 
 /* Corpo humano: traço branco sobre preto, como o mapa */
-.corpo-quadro { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 24px; align-items: start; margin-top: 8px; }
+.corpo-quadro { display: grid; grid-template-columns: minmax(0, 320px) 1fr; gap: 24px; align-items: start; margin-top: 8px; }
 .corpo-quadro.so-desenho { grid-template-columns: 1fr; justify-items: center; }
-@media (max-width: 560px) { .corpo-quadro { grid-template-columns: 1fr; justify-items: center; } }
-.corpo-svg { width: 100%; max-width: 300px; height: auto; max-height: 64vh; display: block; touch-action: manipulation; }
-.corpo-quadro.so-desenho .corpo-svg { max-height: 60vh; }
+@media (max-width: 560px) { .corpo-quadro { grid-template-columns: 1fr; justify-items: center; gap: 12px; } }
+/* O desenho é alto e estreito: no telemóvel deixa-se ocupar quase o ecrã todo. */
+.corpo-svg { width: 100%; max-width: 320px; height: auto; max-height: 80vh; max-height: min(80svh, 820px); display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.corpo-quadro.so-desenho .corpo-svg { max-height: 70vh; max-height: min(72svh, 760px); }
+.corpo-svg.aponta { cursor: pointer; }
 .corpo-svg .contorno * { fill: #121212; stroke: #5E5E5E; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.corpo-svg .parte { cursor: pointer; }
-.corpo-svg .parte > :not(.toque):not(.deco) { fill: rgba(236, 234, 228, .04); stroke: var(--giz); stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: fill .3s ease, stroke .3s ease; }
+.corpo-svg .parte { outline: none; }
+.corpo-svg .parte > :not(.toque):not(.deco) { fill: rgba(236, 234, 228, .04); stroke: var(--giz); stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: fill .15s ease, stroke .15s ease; }
 .corpo-svg .parte > .osso-linha:not(.toque):not(.deco) { vector-effect: none; }
 .corpo-svg .parte .toque { fill: none; stroke: transparent; stroke-width: 10; stroke-linecap: round; pointer-events: stroke; }
 .corpo-svg .parte .deco { fill: none; stroke: #6B6B6B; stroke-width: .8; vector-effect: non-scaling-stroke; pointer-events: none; }
-@media (hover: hover) { .corpo-svg .parte:hover > :not(.toque):not(.deco) { fill: #262626; stroke: #FFF; } }
+/* Com rato: a parte que o clique vai escolher acende (inclui toques que falham por pouco). */
+.corpo-svg .parte.perto > :not(.toque):not(.deco), .corpo-svg .parte:focus-visible > :not(.toque):not(.deco) { fill: #2A2A2A; stroke: #FFF; }
+.corpo-svg .parte:focus-visible > :not(.toque):not(.deco) { stroke: var(--ouro); }
+.corpo-svg.respondida .parte.perto:not(.alvo):not(.errado) > :not(.toque):not(.deco) { fill: rgba(236, 234, 228, .04); stroke: var(--giz); }
 .corpo-svg .parte.sel > :not(.toque):not(.deco), .corpo-svg .parte.alvo > :not(.toque):not(.deco) { fill: rgba(242, 179, 61, .35); stroke: var(--ouro); }
 .corpo-svg .parte.errado > :not(.toque):not(.deco) { fill: var(--errado-fundo); stroke: var(--errado); }
 .corpo-svg .parte > .osso-linha.osso-linha:not(.toque):not(.deco) { fill: none; }
+/* Etiqueta com o nome junto à parte escolhida. */
+.corpo-svg .rotulos { pointer-events: none; }
+.corpo-svg .rotulo rect { fill: rgba(0, 0, 0, .88); stroke: var(--ouro); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.corpo-svg .rotulo.errado rect { stroke: var(--errado); }
+.corpo-svg .rotulo text { fill: var(--giz); font-family: var(--sans); font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+@media (prefers-reduced-motion: no-preference) { .corpo-svg .rotulo { animation: rotulo-entra .18s ease-out; } }
+@keyframes rotulo-entra { from { opacity: 0; } to { opacity: 1; } }
 .corpo-info { padding-top: 12px; min-height: 5rem; }
 .corpo-nome { font-family: var(--serif); font-size: var(--t-lg); margin: 0 0 6px; }
 
