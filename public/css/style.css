@@ -933,3 +933,13 @@ button.elemento:disabled { cursor: default; }
 .lt-controlo .btn { min-width: 52px; padding: 0 10px; }
 .lt-ano { width: 7.5rem; text-align: center; font-size: var(--t-md); font-variant-numeric: tabular-nums; }
 .lt-slider { width: 100%; margin: 18px 0 4px; accent-color: var(--ouro); }
+.mapa-jogo-svg .marca { stroke: var(--preto); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.mapa-jogo-svg .marca.cidade, .mapa-jogo-svg .marca.certa { fill: var(--ouro); }
+.mapa-jogo-svg .marca.tua { fill: var(--giz); }
+.mapa-jogo-svg .linha-dist { stroke: var(--ouro); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.mapa-jogo-svg.a-apontar { cursor: crosshair; }
+.caminho { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 14px 0 0; }
+.caminho li { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--ouro); background: rgba(242, 179, 61, .08); font-size: var(--t-sm); }
+.caminho li.fixo { border-color: var(--giz); background: none; }
+.caminho li + li::before { content: "→ "; color: var(--grafite); }
+.escrever .btn { padding: 0 14px; }

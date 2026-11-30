@@ -39,6 +39,17 @@ const JOGOS = [
   { id: "bandeiras", grupo: "mapas", icone: "flag", nome: "Bandeiras do mundo", desc: "De que país é esta bandeira?",
     abrir: () => iniciarBandeiras(), areas: ["geografia"] },
 
+  { id: "capitais-mapa", grupo: "mapas", icone: "landmark", nome: "Capitais no mapa", desc: "Um país acende no mapa e escreves a capital.",
+    abrir: () => iniciarCapitaisMapa(), areas: ["geografia"] },
+  { id: "pin", grupo: "mapas", icone: "map-pin", nome: "Pin no mapa", desc: "Toca no mapa onde achas que fica a capital. Os pontos dependem dos km.",
+    abrir: () => iniciarPin(), areas: ["geografia"] },
+  { id: "vizinhos", grupo: "mapas", icone: "users", nome: "Vizinhos", desc: "Escreve todos os países que fazem fronteira com este.",
+    abrir: () => iniciarVizinhos(), recorde: "vizinhos", unidade: ["ponto", "pontos"], areas: ["geografia"] },
+  { id: "de-a-a-b", grupo: "mapas", icone: "route", nome: "De A a B", desc: "Vai de um país ao outro passando só por países vizinhos.",
+    abrir: () => iniciarDeAaB(), recorde: "de-a-a-b", unidade: ["ponto", "pontos"], areas: ["geografia"] },
+  { id: "distancias", grupo: "mapas", icone: "ruler", nome: "Distâncias", desc: "Quantos km entre Lisboa e Tóquio? Quanto mais perto, mais pontos.",
+    abrir: () => iniciarDistancias(), recorde: "distancias", unidade: ["ponto", "pontos"], areas: ["geografia"] },
+
   { id: "tabela", grupo: "ciencias", icone: "atom", nome: "Tabela periódica", desc: "Escreve os 118 elementos, encontra-os na tabela e aprende os símbolos.",
     abrir: () => ecraTabela(), areas: ["ciencias"] },
   { id: "escreve", grupo: "pensar", icone: "keyboard", nome: "Escreve todos", desc: "Os planetas, os reis de Portugal, os países da UE… Quantos sabes de cor?",
@@ -649,10 +660,10 @@ function abanarEl(el) { el.classList.remove("abanar"); void el.offsetWidth; el.c
 //  Onde fica? O nome aparece e tocas no país no mapa.
 // =====================================================================
 const REGIOES_MAPA = [["mundo", "Mundo"], ...Object.entries(CONTINENTES_MAPA)];
-function svgMapaJogo(regiao, classe = "") {
+function svgMapaJogo(regiao, classe = "", vistaFixa = null) {
   const G = MAPA_GEO;
-  let vista = [0, 0, G.largura, G.altura];
-  if (regiao !== "mundo") {
+  let vista = vistaFixa || [0, 0, G.largura, G.altura];
+  if (!vistaFixa && regiao !== "mundo") {
     const [x0, y0, x1, y1] = G.continentes[regiao];
     const m = Math.max(x1 - x0, y1 - y0) * 0.04;
     vista = [x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m];
@@ -1294,3 +1305,345 @@ function iniciarLinhaTempo() {
 // A linha do tempo não é linear: os séculos recentes têm mais espaço.
 const posAno = a => { const t = (Math.max(ANO_MIN, Math.min(ANO_MAX, a)) - ANO_MIN) / (ANO_MAX - ANO_MIN); return Math.pow(t, 2.2) * 100; };
 const anoDePos = p => ANO_MIN + Math.pow(p / 100, 1 / 2.2) * (ANO_MAX - ANO_MIN);
+
+// =====================================================================
+//  Geografia com o mapa: projeção, capitais e distâncias.
+// =====================================================================
+// A mesma projeção do mapa (Natural Earth com o meridiano 11° E ao centro, 1000 de largura).
+const PROJ_K = 182.78964407016804, PROJ_TX = 500, PROJ_TY = 259.9982544540716;
+function projetar(lat, lon) {
+  let l = lon - 11; if (l > 180) l -= 360; if (l < -180) l += 360;
+  const lam = l * Math.PI / 180, phi = lat * Math.PI / 180, p2 = phi * phi, p4 = p2 * p2;
+  const x = lam * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4)));
+  const y = phi * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)));
+  return [PROJ_TX + PROJ_K * x, PROJ_TY - PROJ_K * y];
+}
+function desprojetar(px, py) {
+  const x = (px - PROJ_TX) / PROJ_K, y = (PROJ_TY - py) / PROJ_K;
+  let phi = y, delta, i = 25;
+  do {
+    const p2 = phi * phi, p4 = p2 * p2;
+    delta = (phi * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4))) - y) /
+      (1.007226 + p2 * (0.015085 * 3 + p4 * (-0.044475 * 7 + 0.028874 * 9 * p2 - 0.005916 * 11 * p4)));
+    phi -= delta;
+  } while (Math.abs(delta) > 1e-6 && --i > 0);
+  const p2 = phi * phi;
+  const lam = x / (0.8707 + p2 * (-0.131979 + p2 * (-0.013791 + p2 * p2 * p2 * (0.003971 - 0.001529 * p2))));
+  let lon = lam * 180 / Math.PI + 11; if (lon < -180) lon += 360; if (lon > 180) lon -= 360;
+  return [phi * 180 / Math.PI, lon];
+}
+function distanciaKm(a, b) {
+  const r = Math.PI / 180, dLat = (b[0] - a[0]) * r, dLon = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+// Capital de cada país (nome das perguntas) e as suas coordenadas.
+let _capitais = null;
+function capitais() {
+  if (_capitais) return _capitais;
+  _capitais = {};
+  for (const [pais, cap] of TABELAS.find(t => t.id === "capitais").itens) {
+    const c = CODIGO_PAIS[pais];
+    if (c && PAISES_MAPA[c] && JOGOS_GEO[c]) _capitais[c] = { nome: cap.replace(/\s*\(.*\)$/, ""), pos: [JOGOS_GEO[c][2], JOGOS_GEO[c][3]] };
+  }
+  return _capitais;
+}
+const vizinhosDe = c => (JOGOS_GEO[c]?.[4] || "").split(" ").filter(x => x && PAISES_MAPA[x]);
+// Ponto do SVG onde se tocou.
+function pontoSvg(svg, e) {
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+// Caixa que mostra estes países (com margem), na proporção do quadro.
+function vistaDePaises(codigos, margem = 0.25) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const c of codigos) { const [a, b, c2, d] = MAPA_GEO.paises[c].m; x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c2); y1 = Math.max(y1, d); }
+  let w = Math.max(x1 - x0, 20), h = Math.max(y1 - y0, 12);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  w *= 1 + margem * 2; h *= 1 + margem * 2;
+  const prop = 1000 / 540;
+  if (w / h > prop) h = w / prop; else w = h * prop;
+  return [cx - w / 2, cy - h / 2, w, h];
+}
+const marcaPonto = (x, y, classe, r) => `<circle class="marca ${classe}" cx="${x}" cy="${y}" r="${r}"/>`;
+
+// =====================================================================
+//  Distâncias: quantos km entre duas capitais? Quanto mais perto, mais pontos.
+// =====================================================================
+function iniciarDistancias() {
+  comMapa(() => iniciarRondas({
+    id: "distancias", nome: "Distâncias", icone: "ruler", pontos: true, xp: 3,
+    gerar: () => {
+      const caps = Object.keys(capitais()), r = [];
+      while (r.length < 6) {
+        const [a, b] = baralhar(caps).slice(0, 2);
+        const d = distanciaKm(capitais()[a].pos, capitais()[b].pos);
+        if (d > 300) r.push({ a, b, d: Math.round(d) });
+      }
+      return r;
+    },
+    html: r => {
+      const A = capitais()[r.a], B = capitais()[r.b];
+      return `<h1 class="pergunta">Quantos km entre ${esc(A.nome)} e ${esc(B.nome)}?</h1>
+      <p class="sub">${esc(A.nome)} fica ${esc(emNome(nomePais(r.a)))} e ${esc(B.nome)} ${esc(emNome(nomePais(r.b)))}. Em linha reta.</p>
+      <div class="mapa-jogo-quadro" id="dist-mapa">${svgMapaJogo("mundo").html}</div>
+      <div class="lt-controlo">
+        <label class="so-leitor" for="km">Quilómetros</label>
+        <input class="entrada lt-ano" id="km" type="number" inputmode="numeric" min="0" max="20000" value="3000"> <span>km</span>
+      </div>
+      <input class="lt-slider" id="km-slider" type="range" min="0" max="1000" value="${Math.round(kmPos(3000))}" aria-label="Escolher a distância">
+      <div class="botoes"><button class="btn principal grande" type="button" id="km-ok">Confirmar</button></div>`;
+    },
+    ligar: r => {
+      const A = capitais()[r.a], B = capitais()[r.b];
+      const [ax, ay] = projetar(...A.pos), [bx, by] = projetar(...B.pos);
+      const marcas = main.querySelector(".mapa-jogo-svg .marcas");
+      marcas.innerHTML = marcaPonto(ax, ay, "cidade", 3) + marcaPonto(bx, by, "cidade", 3);
+      main.querySelectorAll(`.mapa-jogo-svg [data-c="${r.a}"], .mapa-jogo-svg [data-c="${r.b}"]`).forEach(x => x.classList.add("marcado"));
+      const km = document.getElementById("km"), sl = document.getElementById("km-slider");
+      sl.oninput = () => { km.value = Math.round(posKm(sl.value) / 10) * 10; };
+      km.oninput = () => { sl.value = Math.round(kmPos(+km.value || 0)); };
+      km.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); document.getElementById("km-ok").click(); } });
+      document.getElementById("km-ok").onclick = () => {
+        const v = Math.max(0, +km.value || 0);
+        const razao = Math.abs(Math.log((v + 50) / (r.d + 50)));
+        const pontos = Math.round(10 * Math.exp(-razao * 4));
+        marcas.insertAdjacentHTML("afterbegin", `<line class="linha-dist" x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}"/>`);
+        main.querySelectorAll("#km, #km-slider, #km-ok").forEach(x => x.disabled = true);
+        const certo = razao <= 0.15;
+        respostaRonda(certo, { pontos: Math.max(1, pontos), texto: `São ${fmt(r.d)} km; disseste ${fmt(v)} km (${Math.round(Math.abs(v - r.d) / r.d * 100)}% de diferença).` });
+        if (!certo && pontos) { jogo.pontos += pontos; ganharXpJogo(1, 1); }
+      };
+    },
+    falha: r => `<li><p class="q">${esc(capitais()[r.a].nome)} – ${esc(capitais()[r.b].nome)}</p><p class="a">${fmt(r.d)} km</p></li>`,
+  }));
+}
+const kmPos = km => Math.sqrt(Math.min(20000, km) / 20000) * 1000;
+const posKm = p => (p / 1000) ** 2 * 20000;
+
+// =====================================================================
+//  Pin no mapa: onde fica esta capital? Toca no mapa.
+// =====================================================================
+function iniciarPin(regiao) {
+  jogoRegiao = "pin";
+  if (!regiao) return comMapa(() => escolherRegiao({ titulo: "Pin no mapa", sub: "Aparece uma capital e tocas no mapa onde achas que fica. Os pontos dependem da distância.", aoEscolher: iniciarPin }));
+  comMapa(() => {
+    const nomeRegiao = REGIOES_MAPA.find(x => x[0] === regiao)[1];
+    const escala = regiao === "mundo" ? 1500 : 500;
+    iniciarRondas({
+      id: "pin", recorde: `pin:${regiao}`, nome: `Pin no mapa: ${nomeRegiao}`, icone: "map-pin", pontos: true, xp: 3, recomecar: () => iniciarPin(regiao),
+      gerar: () => baralhar(Object.keys(capitais()).filter(c => regiao === "mundo" || PAISES_MAPA[c][1] === regiao)).slice(0, 8).map(c => ({ c })),
+      html: r => `<h1 class="pergunta">Onde fica ${esc(capitais()[r.c].nome)}?</h1>
+        <p class="sub pequeno" id="dica-ronda">É a capital ${esc(dePais(r.c))}. Toca no mapa onde achas que fica.</p>
+        <div class="mapa-jogo-quadro">${svgMapaJogo(regiao, "a-apontar").html}</div>`,
+      ligar: r => {
+        const svg = main.querySelector(".mapa-jogo-svg");
+        const vb = svg.viewBox.baseVal, raio = vb.width / 160;
+        svg.addEventListener("click", e => {
+          if (jogo.respondida) return;
+          const p = pontoSvg(svg, e);
+          const onde = desprojetar(p.x, p.y), certa = capitais()[r.c].pos;
+          const d = Math.round(distanciaKm(onde, certa));
+          const [cx, cy] = projetar(...certa);
+          svg.classList.remove("a-apontar");
+          svg.querySelector(".marcas").innerHTML = `<line class="linha-dist" x1="${p.x}" y1="${p.y}" x2="${cx}" y2="${cy}"/>` +
+            marcaPonto(p.x, p.y, "tua", raio) + marcaPonto(cx, cy, "certa", raio * 1.2);
+          const pontos = Math.round(10 * Math.exp(-d / escala));
+          const certo = d <= escala / 3;
+          respostaRonda(certo, { pontos: Math.max(1, pontos), texto: `Ficaste a ${fmt(d)} km de ${esc(capitais()[r.c].nome)} (o ponto dourado).` });
+          if (!certo && pontos) { jogo.pontos += pontos; ganharXpJogo(1, 1); }
+        });
+      },
+      falha: r => `<li><p class="q">${esc(capitais()[r.c].nome)}</p><p class="a">${esc(nomePais(r.c))}</p></li>`,
+    });
+  });
+}
+
+// =====================================================================
+//  Capitais no mapa: um país acende. Escreve a capital.
+// =====================================================================
+function iniciarCapitaisMapa(regiao) {
+  jogoRegiao = "capitais-mapa";
+  if (!regiao) return comMapa(() => escolherRegiao({ titulo: "Capitais no mapa", sub: "Um país acende no mapa e escreves a capital. Não precisas de acentos.", aoEscolher: iniciarCapitaisMapa }));
+  comMapa(() => {
+    const nomeRegiao = REGIOES_MAPA.find(x => x[0] === regiao)[1];
+    const aceita = cap => [cap, cap.split(",")[0], cap.replace(/^Cidade d[eoa]s? /, "")].map(normLista);
+    iniciarRondas({
+      id: "capitais-mapa", recorde: `capitais-mapa:${regiao}`, nome: `Capitais no mapa: ${nomeRegiao}`, icone: "landmark", recomecar: () => iniciarCapitaisMapa(regiao),
+      gerar: () => baralhar(Object.keys(capitais()).filter(c => (regiao === "mundo" ? MAPA_GEO.paises[c].a >= 25 : PAISES_MAPA[c][1] === regiao))).slice(0, RONDAS).map(c => ({ c })),
+      html: r => `<h1 class="pergunta">Qual é a capital deste país?</h1>
+        <div class="mapa-jogo-quadro">${svgMapaJogo(regiao, "", regiao === "mundo" ? vistaDePaises([r.c], 2.5) : null).html}</div>
+        <p class="sub pequeno" id="dica-ronda">O país está a dourado.</p>
+        <div class="escrever">
+          <label class="so-leitor" for="resposta">Capital</label>
+          <input class="entrada" id="resposta" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Escreve a capital…">
+          <button class="btn" type="button" id="nao-sei">Não sei</button>
+        </div>`,
+      ligar: r => {
+        main.querySelectorAll(`.mapa-jogo-svg [data-c="${r.c}"]`).forEach(x => x.classList.add("alvo"));
+        const cap = capitais()[r.c].nome, ok = aceita(cap);
+        const entrada = document.getElementById("resposta");
+        entrada.focus({ preventScroll: true });
+        const acabar = certo => {
+          entrada.disabled = true; document.getElementById("nao-sei").disabled = true;
+          respostaRonda(certo, { texto: `${esc(cap)} é a capital ${esc(dePais(r.c))}.` });
+        };
+        entrada.addEventListener("input", () => { if (ok.includes(normLista(entrada.value))) acabar(true); });
+        entrada.addEventListener("keydown", e => {
+          if (e.key !== "Enter" || jogo.respondida || !entrada.value.trim()) return;
+          e.preventDefault();
+          dicaRonda("Não é essa. Tenta outra vez ou carrega em Não sei."); abanarEl(entrada); entrada.select();
+        });
+        document.getElementById("nao-sei").onclick = () => acabar(false);
+      },
+      falha: r => `<li><p class="q">${esc(nomePais(r.c))}</p><p class="a">${esc(capitais()[r.c].nome)}</p></li>`,
+    });
+  });
+}
+
+// =====================================================================
+//  Vizinhos: escreve todos os países que fazem fronteira com este.
+// =====================================================================
+function iniciarVizinhos() {
+  comMapa(() => iniciarRondas({
+    id: "vizinhos", nome: "Vizinhos", icone: "users", pontos: true, xp: 2,
+    gerar: () => baralhar(Object.keys(PAISES_MAPA).filter(c => { const n = vizinhosDe(c).length; return n >= 2 && n <= 9; })).slice(0, 5).map(c => ({ c, viz: vizinhosDe(c) })),
+    html: r => `<h1 class="pergunta">Que países fazem fronteira com ${esc(nomeComArtigo(r.c))}?</h1>
+      <p class="sub">São ${fmt(r.viz.length)}. Escreve-os todos.</p>
+      <div class="mapa-jogo-quadro">${svgMapaJogo("mundo", "", vistaDePaises([r.c, ...r.viz], 0.15)).html}</div>
+      <p class="sub pequeno" id="dica-ronda"><span id="viz-conta">0 de ${fmt(r.viz.length)}</span></p>
+      <div class="escrever">
+        <label class="so-leitor" for="resposta">Nome de um país vizinho</label>
+        <input class="entrada" id="resposta" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Escreve um vizinho…">
+        <button class="btn" type="button" id="nao-sei">Já não sei mais</button>
+      </div>`,
+    ligar: r => {
+      const svg = main.querySelector(".mapa-jogo-svg");
+      svg.querySelectorAll(`[data-c="${r.c}"]`).forEach(x => x.classList.add("marcado"));
+      const achados = new Set();
+      const entrada = document.getElementById("resposta");
+      entrada.focus({ preventScroll: true });
+      const acabar = () => {
+        entrada.disabled = true; document.getElementById("nao-sei").disabled = true;
+        const faltam = r.viz.filter(c => !achados.has(c));
+        faltam.forEach(c => svg.querySelectorAll(`[data-c="${c}"]`).forEach(x => x.classList.add("errado")));
+        respostaRonda(!faltam.length, { pontos: achados.size * 2, texto: faltam.length ? `Faltaram: ${esc(listaPt(faltam.map(nomePais)))} (a vermelho).` : "Todos!" });
+        if (faltam.length && achados.size) jogo.pontos += achados.size * 2;
+      };
+      entrada.addEventListener("input", () => {
+        const c = INDICE_PAISES.get(normPais(entrada.value));
+        if (!c || !r.viz.includes(c) || achados.has(c)) return;
+        achados.add(c);
+        ganharXpJogo(1, 1);
+        svg.querySelectorAll(`[data-c="${c}"]`).forEach(x => x.classList.add("certo"));
+        entrada.value = "";
+        document.getElementById("dica-ronda").innerHTML = `<span id="viz-conta">${fmt(achados.size)} de ${fmt(r.viz.length)}</span>: ${esc(listaPt([...achados].map(nomePais)))}`;
+        anunciar(`${nomePais(c)}. ${achados.size} de ${r.viz.length}.`);
+        if (achados.size === r.viz.length) acabar();
+      });
+      entrada.addEventListener("keydown", e => {
+        if (e.key !== "Enter" || jogo.respondida || !entrada.value.trim()) return;
+        e.preventDefault();
+        const c = INDICE_PAISES.get(normPais(entrada.value));
+        dicaRonda(c ? (achados.has(c) ? `Já escreveste ${nomePais(c)}.` : `${nomePais(c)} não faz fronteira com ${nomeComArtigo(r.c)}.`) : "Não conhecemos esse país. Verifica a ortografia.");
+        abanarEl(entrada); entrada.select();
+      });
+      document.getElementById("nao-sei").onclick = acabar;
+    },
+    falha: r => `<li><p class="q">Vizinhos ${esc(dePais(r.c))}</p><p class="a">${esc(listaPt(r.viz.map(nomePais)))}</p></li>`,
+  }));
+}
+
+// =====================================================================
+//  De A a B: atravessa países vizinhos de um ao outro.
+// =====================================================================
+function caminhoMaisCurto(a, b) {
+  const antes = new Map([[a, null]]), fila = [a];
+  while (fila.length) {
+    const x = fila.shift();
+    if (x === b) break;
+    for (const v of vizinhosDe(x)) if (!antes.has(v)) { antes.set(v, x); fila.push(v); }
+  }
+  if (!antes.has(b)) return null;
+  const c = [];
+  for (let x = b; x; x = antes.get(x)) c.unshift(x);
+  return c;
+}
+function iniciarDeAaB() {
+  comMapa(() => iniciarRondas({
+    id: "de-a-a-b", nome: "De A a B", icone: "route", pontos: true, xp: 3,
+    gerar: () => {
+      const r = [], todos = Object.keys(PAISES_MAPA).filter(c => vizinhosDe(c).length);
+      for (let t = 0; r.length < 4 && t < 500; t++) {
+        const [a, b] = baralhar(todos).slice(0, 2);
+        const cam = caminhoMaisCurto(a, b);
+        if (cam && cam.length >= 4 && cam.length <= 6 && !r.some(x => x.a === a)) r.push({ a, b, otimo: cam });
+      }
+      return r;
+    },
+    html: r => `<h1 class="pergunta">${esc(maiuscula(prep("de", nomePais(r.a))))} ${esc(prep("a", nomePais(r.b)))}</h1>
+      <p class="sub">Escreve países vizinhos, um a seguir ao outro, até chegares ao destino (a dourado). O caminho mais curto passa por ${plural(r.otimo.length - 2, "país", "países")}.</p>
+      <div class="mapa-jogo-quadro">${svgMapaJogo("mundo", "", vistaDePaises(r.otimo, 0.35)).html}</div>
+      <ol class="caminho" id="caminho"><li class="fixo">${esc(nomePais(r.a))}</li></ol>
+      <p class="sub pequeno" id="dica-ronda">O próximo tem de fazer fronteira com ${esc(nomePais(r.a))}.</p>
+      <div class="escrever">
+        <label class="so-leitor" for="resposta">Próximo país</label>
+        <input class="entrada" id="resposta" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Próximo país…">
+        <button class="btn" type="button" id="recuar">Recuar</button>
+        <button class="btn" type="button" id="nao-sei">Desistir</button>
+      </div>`,
+    ligar: r => {
+      const svg = main.querySelector(".mapa-jogo-svg");
+      const pintar = (c, cl) => svg.querySelectorAll(`[data-c="${c}"]`).forEach(x => x.classList.add(cl));
+      pintar(r.a, "marcado"); pintar(r.b, "alvo");
+      const cam = [r.a];
+      const entrada = document.getElementById("resposta");
+      entrada.focus({ preventScroll: true });
+      const desenhar = () => {
+        svg.querySelectorAll(".certo").forEach(x => x.classList.remove("certo"));
+        cam.slice(1).forEach(c => pintar(c, "certo"));
+        document.getElementById("caminho").innerHTML = cam.map((c, k) => `<li class="${k ? "" : "fixo"}">${esc(nomePais(c))}</li>`).join("");
+        document.getElementById("dica-ronda").textContent = `O próximo tem de fazer fronteira com ${nomePais(cam[cam.length - 1])}.`;
+      };
+      const chegar = () => {
+        entrada.disabled = true; ["recuar", "nao-sei"].forEach(id => document.getElementById(id).disabled = true);
+        cam.push(r.b); desenhar();
+        document.getElementById("dica-ronda").textContent = "Chegaste!";
+        const usados = cam.length - 2, otimo = r.otimo.length - 2;
+        const pontos = Math.max(1, 10 - (usados - otimo) * 3);
+        respostaRonda(true, { pontos, texto: usados === otimo ? "Pelo caminho mais curto!" : `Passaste por ${plural(usados, "país", "países")}; dava com ${fmt(otimo)}: ${esc(r.otimo.map(nomePais).join(" → "))}.` });
+      };
+      entrada.addEventListener("input", () => {
+        const c = INDICE_PAISES.get(normPais(entrada.value));
+        if (!c || cam.includes(c)) return;
+        const ultimo = cam[cam.length - 1];
+        if (c === r.b || !vizinhosDe(ultimo).includes(c)) return;
+        cam.push(c); entrada.value = ""; desenhar(); anunciar(nomePais(c));
+        if (cam.length > 12 && !vizinhosDe(c).includes(r.b)) {
+          entrada.disabled = true;
+          respostaRonda(false, { texto: `Demasiadas voltas. O caminho mais curto: ${esc(r.otimo.map(nomePais).join(" → "))}.` });
+        }
+      });
+      entrada.addEventListener("keydown", e => {
+        if (e.key !== "Enter" || jogo.respondida || !entrada.value.trim()) return;
+        e.preventDefault();
+        const c = INDICE_PAISES.get(normPais(entrada.value)), ultimo = cam[cam.length - 1];
+        dicaRonda(c === r.b ? `${nomePais(r.b)} ainda não faz fronteira com ${nomePais(ultimo)}.` : !c ? "Não conhecemos esse país." : cam.includes(c) ? `Já passaste ${emNome(nomePais(c))}.` : `${nomePais(c)} não faz fronteira com ${nomePais(ultimo)}.`);
+        abanarEl(entrada); entrada.select();
+      });
+      document.getElementById("recuar").onclick = () => { if (cam.length > 1) { cam.pop(); desenhar(); } entrada.focus(); };
+      document.getElementById("nao-sei").onclick = () => {
+        entrada.disabled = true;
+        respostaRonda(false, { texto: `O caminho mais curto: ${esc(r.otimo.map(nomePais).join(" → "))}.` });
+      };
+      // Quando o último escrito já faz fronteira com o destino, chega-se lá sozinho.
+      const obs = new MutationObserver(() => {
+        if (!jogo || jogo.respondida) return;
+        const ultimo = cam[cam.length - 1];
+        if (ultimo !== r.a && vizinhosDe(ultimo).includes(r.b)) { obs.disconnect(); chegar(); }
+      });
+      obs.observe(document.getElementById("caminho"), { childList: true });
+    },
+    falha: r => `<li><p class="q">De ${esc(nomePais(r.a))} a ${esc(nomePais(r.b))}</p><p class="a">${esc(r.otimo.map(nomePais).join(" → "))}</p></li>`,
+  }));
+}
