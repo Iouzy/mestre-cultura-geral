@@ -33,7 +33,7 @@ TABELAS.push(
       ["Suécia","Coroa sueca"],["Noruega","Coroa norueguesa"],["Dinamarca","Coroa dinamarquesa"],["Chéquia","Coroa checa"],["Hungria","Florim"],
       ["Turquia","Lira turca"],["Coreia do Sul","Won sul-coreano"],["Tailândia","Baht"],["Vietname","Dong"],["Indonésia","Rupia indonésia"],
       ["África do Sul","Rand"],["Nigéria","Naira"],["Angola","Kwanza"],["Moçambique","Metical"],["Cabo Verde","Escudo cabo-verdiano"],
-      ["Israel","Novo shekel"],["Arábia Saudita","Rial saudita"],["Emirados Árabes Unidos","Dirham dos Emirados"],["Marrocos","Dirham marroquino"],["Egito","Libra egípcia"],
+      ["Arábia Saudita","Rial saudita"],["Emirados Árabes Unidos","Dirham dos Emirados"],["Marrocos","Dirham marroquino"],["Egito","Libra egípcia"],
       ["Argentina","Peso argentino"],["Canadá","Dólar canadiano"],["Austrália","Dólar australiano"],["Ucrânia","Hryvnia"],["Roménia","Leu romeno"],
       ["São Tomé e Príncipe","Dobra"],["Venezuela","Bolívar"],["Peru","Sol"],["Islândia","Coroa islandesa"],["Portugal","Euro"],
     ],
@@ -42,7 +42,7 @@ TABELAS.push(
     id: "linguas-oficiais", cat: "geografia", titulo: "Línguas oficiais",
     q: a => `${a}: que língua(s) oficial(is)?`,
     itens: [
-      ["Áustria","Alemão"],["Irão","Persa (farsi)"],["Paquistão","Urdu e inglês"],["Israel","Hebraico"],["Etiópia","Amárico"],
+      ["Áustria","Alemão"],["Irão","Persa (farsi)"],["Paquistão","Urdu e inglês"],["Etiópia","Amárico"],
       ["Quénia","Suaíli e inglês"],["Bélgica","Neerlandês, francês e alemão"],["Suíça","Alemão, francês, italiano e romanche"],["Suriname","Neerlandês"],["Haiti","Francês e crioulo haitiano"],
       ["Filipinas","Filipino e inglês"],["Egito","Árabe"],["Hungria","Húngaro"],["Finlândia","Finlandês e sueco"],["Malta","Maltês e inglês"],
       ["Irlanda","Irlandês e inglês"],["Guiné Equatorial","Espanhol, francês e português"],["Timor-Leste","Tétum e português"],["Canadá","Inglês e francês"],["Índia","Hindi e inglês"],
@@ -55,7 +55,7 @@ TABELAS.push(
     inv: b => `Um(a) "${b}" é natural de onde?`,
     itens: [
       ["Bélgica","Belga"],["Croácia","Croata"],["Chipre","Cipriota"],["Mónaco","Monegasco"],["Madagáscar","Malgaxe"],
-      ["Iémen","Iemenita"],["Costa Rica","Costa-riquenho"],["Israel","Israelita"],["Nova Zelândia","Neozelandês"],["Países Baixos","Neerlandês"],
+      ["Iémen","Iemenita"],["Costa Rica","Costa-riquenho"],["Nova Zelândia","Neozelandês"],["Países Baixos","Neerlandês"],
       ["Islândia","Islandês"],["Afeganistão","Afegão"],["Paquistão","Paquistanês"],["Etiópia","Etíope"],["Gana","Ganês"],
       ["Polónia","Polaco"],["País de Gales","Galês"],["Andorra","Andorrano"],["Guatemala","Guatemalteco"],["Porto Rico","Porto-riquenho"],
       ["Timor-Leste","Timorense"],["Vietname","Vietnamita"],["Equador","Equatoriano"],["Somália","Somali"],["Escócia","Escocês"],

@@ -299,8 +299,9 @@ function gerarPais(cc, dados) {
   const aEsquerda = largP < 650 && caixas.reduce((s, c) => s + c.h + 30, 0) <= altP + 200;
   if (aEsquerda) {
     // Em coluna, de baixo para cima, encostadas à esquerda do mapa principal.
+    // A mais a sul fica em baixo (ex.: a Madeira por baixo dos Açores).
     let y = altP;
-    caixas.forEach(c => { y -= c.h; c.x = -30 - c.w; c.y = y; y -= 30; });
+    caixas.slice().sort((a, b) => centroDe(a.gr.ts)[1] - centroDe(b.gr.ts)[1]).forEach(c => { y -= c.h; c.x = -30 - c.w; c.y = y; y -= 30; });
   } else {
     let x = 0, y = altP + 40, alturaLinha = 0;
     caixas.forEach(c => {
