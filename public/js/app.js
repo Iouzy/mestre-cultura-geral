@@ -133,11 +133,15 @@ function infoSync(texto) {
   if (el) el.textContent = texto;
 }
 
+// Enquanto se joga, o progresso vai para a nuvem no máximo uma vez a cada 2 minutos: cada gravação gasta
+// da quota diária do Cloudflare (pedidos e linhas escritas na D1). Neste navegador fica guardado logo.
+// Antes dos 2 minutos também se envia ao sair da página, ao abrir o ranking e ao terminar a sessão.
+const SYNC_INTERVALO = 2 * 60 * 1000;
 function agendarSync() {
   if (!conta) return;
-  clearTimeout(syncTimer);
-  infoSync("A guardar…");
-  syncTimer = setTimeout(enviarProgresso, 1500);
+  infoSync("Guardado neste navegador. Vai para a nuvem dentro de momentos.");
+  if (syncTimer) return; // já há uma gravação marcada: as respostas novas vão nela
+  syncTimer = setTimeout(enviarProgresso, SYNC_INTERVALO);
 }
 
 async function enviarProgresso() {
@@ -1959,7 +1963,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && conta && syncTimer) {
     clearTimeout(syncTimer);
     syncTimer = null;
-    fetch("/api/progress", { method: "PUT", keepalive: true, headers: { "content-type": "application/json", authorization: "Bearer " + conta.token }, body: JSON.stringify({ estado }) }).catch(() => {});
+    estado.areas = resumoAreas();
+    const corpo = JSON.stringify({ estado });
+    // O keepalive (o pedido acaba mesmo que a página feche) só aceita até 64 KB. Acima disso vai um pedido
+    // normal, que acaba quase sempre ao mudar de separador; se não acabar, segue na próxima visita.
+    const keepalive = new Blob([corpo]).size < 60000;
+    fetch("/api/progress", { method: "PUT", keepalive, headers: { "content-type": "application/json", authorization: "Bearer " + conta.token }, body: corpo }).catch(() => {});
   }
 });
 
