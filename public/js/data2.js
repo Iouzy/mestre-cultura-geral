@@ -577,7 +577,7 @@ TABELAS.push(
     inv: b => `Como se diz "olá" em ${b.toLowerCase()}?`,
     itens: [
       ["Konnichiwa","Japonês"],["Ciao","Italiano"],["Aloha","Havaiano"],["Shalom","Hebraico"],["Jambo","Suaíli"],
-      ["Privet","Russo"],["Namaste","Hindi"],["Nǐ hǎo","Mandarim"],["Annyeonghaseyo","Coreano"],["Merhaba","Turco"],
+      ["Privet","Russo"],["Namaste","Hindi"],["Ni hao","Mandarim"],["Annyeonghaseyo","Coreano"],["Merhaba","Turco"],
       ["Yassou","Grego"],["Hej","Sueco"],["Sawasdee","Tailandês"],["Bonjour","Francês"],["Cześć","Polaco"],["Guten Tag","Alemão"],
     ],
   },

@@ -654,7 +654,7 @@ CONTEXTOS.push({
     "Jambo": "Forma simples, muito usada com turistas.",
     "Privet": "Informal; entre amigos.",
     "Namaste": "Diz-se com as mãos juntas e uma pequena vénia.",
-    "Nǐ hǎo": "Significa literalmente 'tu bem'.",
+    "Ni hao": "Significa literalmente 'tu bem'.",
     "Annyeonghaseyo": "Forma educada; significa 'estás em paz?'.",
     "Merhaba": "Vem do árabe.",
     "Yassou": "Significa 'saúde para ti'.",
