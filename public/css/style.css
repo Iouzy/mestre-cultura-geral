@@ -1169,3 +1169,15 @@ button.casa.sel { border: 2px solid var(--ouro); background: rgba(242, 179, 61, 
   .inicio-lado .dia-secao { margin-top: 0; }
   .inicio-lado .dia-secao > h2 { font-size: var(--t-md); }
 }
+
+/* ---------- As tuas dominadas ---------- */
+.links-resumo { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.procurar-dominadas { margin-top: 24px; max-width: 28rem; }
+.procurar-dominadas .ajuda:empty { display: none; }
+.grupo-dominadas h2 { display: flex; align-items: center; gap: 10px; }
+.grupo-dominadas h2 .sub { font-family: var(--sans); font-size: var(--t-sm); font-weight: 400; }
+div.grupo-dominadas { margin-top: 24px; }
+.grupo-dominadas[hidden], .grupo-dominadas li[hidden] { display: none; }
+.grupo-dominadas .rever li { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+.grupo-dominadas .bandeira-media, .grupo-dominadas .bandeira-peq { margin-bottom: 6px; }
+.rever .quando { color: var(--grafite); font-size: var(--t-xs); }

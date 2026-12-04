@@ -248,7 +248,7 @@ function marcarNav(r) {
   for (const [id, nome] of [["nav-jogos", "jogos"], ["nav-conquistas", "conquistas"], ["nav-estatisticas", "estatisticas"], ["nav-ranking", "ranking"], ["nav-conta", "conta"]]) {
     const a = document.getElementById(id);
     if (!a) continue;
-    if (r === nome || (nome === "jogos" && ["jogo", "duelo", "diario"].includes(r))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (r === nome || (nome === "jogos" && ["jogo", "duelo", "diario"].includes(r)) || (nome === "estatisticas" && r === "dominadas")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
 }
 
@@ -491,6 +491,7 @@ function rota() {
     case "area": return CATEGORIAS[a] ? ecraArea(a) : ecraNaoEncontrado();
     case "licoes": return CATEGORIAS[a] ? ecraLicoes(a) : ecraNaoEncontrado();
     case "ler": return CATEGORIAS[a] ? ecraLista(a) : ecraNaoEncontrado();
+    case "dominadas": return !a || CATEGORIAS[a] ? ecraDominadas(a || "") : ecraNaoEncontrado();
     case "ranking": return ecraRanking();
     case "estatisticas": return ecraEstatisticas();
     case "admin": return ecraAdmin(a);
@@ -550,7 +551,7 @@ function ecraInicio() {
           ? `Dominas <strong class="num">${fmt(g.dominadas)}</strong> de ${fmt(g.total)} perguntas e és <strong>${titulo(nivel)}</strong>.${g.devidas ? ` Tens <strong class="num">${fmt(g.devidas)}</strong> para rever: entram primeiro.` : ""}`
           : `${fmt(g.total)} perguntas em ${Object.keys(CATEGORIAS).length} áreas. O site lembra-se do que erras e volta a perguntar no momento certo.`}</p>
         ${g.vistas ? barra(g.pct) : ""}
-        ${g.vistas ? `<p class="pequeno"><a class="link" href="#/conquistas">${icone("award")} ${plural(medalhasGanhas(), "medalha", "medalhas")} de ${fmt(totalMedalhas())}</a></p>` : ""}
+        ${g.vistas ? `<p class="pequeno links-resumo"><a class="link" href="#/conquistas">${icone("award")} ${plural(medalhasGanhas(), "medalha", "medalhas")} de ${fmt(totalMedalhas())}</a>${g.dominadas ? `<a class="link" href="#/dominadas">${icone("circle-check")} Ver as que dominas</a>` : ""}</p>` : ""}
       </div>
       <div class="botoes">
         <button class="btn principal grande" type="button" id="perguntas">${icone("play")}Começar perguntas${g.devidas ? ` (${fmt(Math.min(g.devidas, 15))} para rever)` : ""}</button>
@@ -624,7 +625,7 @@ function ecraArea(cat) {
     <h1 class="titulo">${esc(c.nome)}</h1>
     <p class="estado-area">
       <span><strong>${fmt(p.total)}</strong> perguntas</span>
-      <span><strong>${fmt(p.dominadas)}</strong> dominadas</span>
+      ${p.dominadas ? `<a class="link" href="#/dominadas/${cat}"><strong>${fmt(p.dominadas)}</strong> dominadas</a>` : `<span><strong>0</strong> dominadas</span>`}
       <span><strong>${fmt(p.vistas)}</strong> já vistas</span>
       <span><strong>${fmt(p.devidas)}</strong> para rever</span>
     </p>
@@ -645,6 +646,7 @@ function ecraArea(cat) {
         <li><button class="modo" type="button" id="m-cartoes">${icone("layers")}<span><b>Cartões</b><span>Lê a pergunta, pensa, vira o cartão e diz se sabias.</span></span></button></li>
         ${JOGOS.filter(j => j.areas && j.areas.includes(cat)).map(linhaJogo).join("")}
         <li><a class="modo" href="#/ler/${cat}">${icone("book")}<span><b>Ler tudo</b><span>Todas as respostas desta área, como apontamentos.</span></span></a></li>
+        ${p.dominadas ? `<li><a class="modo" href="#/dominadas/${cat}">${icone("circle-check")}<span><b>As que já dominas</b><span>${plural(p.dominadas, "pergunta dominada", "perguntas dominadas")}, com as respostas.</span></span></a></li>` : ""}
         <li><a class="modo" href="#/licoes/${cat}">${icone("cap")}<span><b>Todas as lições</b><span>${fmt(minhas.filter(licaoFeita).length)} de ${fmt(minhas.length)} concluídas.</span></span></a></li>
       </ul>
     </section>`, { titulo: c.nome });
@@ -950,7 +952,8 @@ function blocoConquistas(s) {
     </div>
     ${s.melhorSeguidas >= 3 ? `<p class="sub pequeno" style="margin-top:12px">Melhor série: ${fmt(s.melhorSeguidas)} certas seguidas.</p>` : ""}
     ${s.novasDominadas.length ? `<section class="secao novas" aria-labelledby="h-novas"><h2 id="h-novas">Novas dominadas (${fmt(s.novasDominadas.length)})</h2>
-      <ul class="rever">${s.novasDominadas.map(p => `<li><p class="q">${esc(p.q)}</p><p class="a">${esc(maiuscula(p.a))}</p></li>`).join("")}</ul></section>` : ""}`;
+      <ul class="rever">${s.novasDominadas.map(p => `<li><p class="q">${esc(p.q)}</p><p class="a">${esc(maiuscula(p.a))}</p></li>`).join("")}</ul>
+      <p class="pequeno" style="margin-top:12px"><a class="link" href="#/dominadas">Ver todas as que dominas</a></p></section>` : ""}`;
 }
 function animarConquistas() {
   const reduzir = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1152,6 +1155,75 @@ function ecraLista(cat) {
         ${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}</div></li>`;
     }).join("")}</ul>`, { titulo: `Apontamentos de ${c.nome}` });
   document.getElementById("testar").onclick = () => iniciarQuiz(cat, 10, c.nome);
+}
+
+// ---------- As tuas dominadas (#/dominadas, #/dominadas/<área>) ----------
+const eDominada = p => (estado.prog[p.id]?.caixa || 0) >= CAIXA_DOMINADA;
+
+function ecraDominadas(cat = "") {
+  const todas = BANCO.filter(eDominada);
+  const lista = cat ? todas.filter(p => p.cat === cat) : todas;
+  const porArea = Object.keys(CATEGORIAS).map(id => ({ id, n: todas.filter(p => p.cat === id).length })).filter(a => a.n);
+  const nome = cat ? nomeCat(cat) : "";
+  const agora = Date.now();
+  const itemHtml = p => {
+    const r = estado.prog[p.id];
+    const pais = paisDe(p);
+    const bandeira = p.fonte === "bandeiras";
+    const quando = r.proxima <= agora ? "Para rever agora" : `Volta a ${dataCurta(new Date(r.proxima))}`;
+    return `<li data-texto="${esc(semAcentos(`${p.q} ${p.a} ${p.e}`))}">
+      ${pais ? imgBandeira(pais, bandeira ? "bandeira-media" : "bandeira-peq", bandeira ? "Bandeira" : "") : ""}
+      <p class="q">${esc(p.q)}</p><p class="a">${esc(maiuscula(p.a))}</p>
+      ${p.e ? `<p class="porque">${esc(p.e)}</p>` : ""}
+      <p class="quando">${quando}</p></li>`;
+  };
+  const vazio = !lista.length;
+  render(`
+    ${migalhas(cat ? [["Início", "#/"], [nome, `#/area/${cat}`], ["Dominadas"]] : [["Início", "#/"], ["Dominadas"]])}
+    <h1 class="titulo">${cat ? `Dominadas de ${esc(nome)}` : "As tuas dominadas"}</h1>
+    <p class="sub">${vazio
+      ? cat ? `Ainda não dominas nenhuma pergunta de ${esc(nome)}.` : "Ainda não dominas nenhuma pergunta."
+      : `${cat ? `Dominas ${fmt(lista.length)} de ${fmt(BANCO.filter(p => p.cat === cat).length)} perguntas desta área.` : `Dominas ${fmt(lista.length)} de ${fmt(BANCO.length)} perguntas.`} Voltam de vez em quando para não as esqueceres.`}
+      Uma pergunta fica dominada quando a acertas três vezes seguidas.</p>
+    ${todas.length ? `<nav class="filtros" aria-label="Áreas">
+      <a class="filtro" href="#/dominadas" ${!cat ? `aria-current="page"` : ""}>Todas (${fmt(todas.length)})</a>
+      ${porArea.map(a => `<a class="filtro" href="#/dominadas/${a.id}" ${cat === a.id ? `aria-current="page"` : ""}>${esc(nomeCat(a.id))} (${fmt(a.n)})</a>`).join("")}
+    </nav>` : ""}
+    ${vazio
+      ? `<div class="botoes" style="margin-top:28px"><button class="btn principal grande" type="button" id="comecar">${icone("play")}${cat ? `Fazer o quiz de ${esc(nome)}` : "Começar perguntas"}</button></div>`
+      : `<div class="campo procurar-dominadas">
+          <label for="procurar">Procurar</label>
+          <input class="entrada" id="procurar" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-describedby="procurar-n">
+          <p class="ajuda" id="procurar-n" aria-live="polite"></p>
+        </div>
+        ${(cat ? [cat] : porArea.map(a => a.id)).map(id => {
+          const itens = lista.filter(p => p.cat === id);
+          const ul = `<ul class="rever">${itens.map(itemHtml).join("")}</ul>`;
+          return cat ? `<div class="grupo-dominadas">${ul}</div>`
+            : `<section class="secao grupo-dominadas" aria-labelledby="hd-${id}">
+                <h2 id="hd-${id}">${iconeCat(id)}${esc(nomeCat(id))} <span class="sub">${fmt(itens.length)}</span></h2>${ul}</section>`;
+        }).join("")}`}`, { titulo: cat ? `Dominadas de ${nome}` : "Dominadas" });
+
+  const b = document.getElementById("comecar");
+  if (b) b.onclick = () => cat ? iniciarQuiz(cat, 10, nome) : iniciarQuiz(null, 15, "Treino do dia");
+  const campoP = document.getElementById("procurar");
+  if (!campoP) return;
+  const info = document.getElementById("procurar-n");
+  campoP.oninput = () => {
+    const termos = semAcentos(campoP.value).split(/\s+/).filter(Boolean);
+    let n = 0;
+    for (const sec of main.querySelectorAll(".grupo-dominadas")) {
+      let visiveis = 0;
+      for (const li of sec.querySelectorAll("li")) {
+        const ok = termos.every(t => li.dataset.texto.includes(t));
+        li.hidden = !ok;
+        if (ok) visiveis++;
+      }
+      sec.hidden = !visiveis;
+      n += visiveis;
+    }
+    info.textContent = termos.length ? (n ? plural(n, "pergunta encontrada", "perguntas encontradas") : "Nenhuma pergunta dominada tem essas palavras.") : "";
+  };
 }
 
 // ---------- Conta ----------
@@ -1576,6 +1648,7 @@ function ecraEstatisticas() {
     <p class="sub">${forte ? `O teu ponto forte é ${esc(forte.nome)}, com ${forte.acerto}% de acerto.${fraca && fraca.id !== forte.id ? ` Onde mais erras é em ${esc(fraca.nome)} (${fraca.acerto}%).` : ""}` : "Responde a mais perguntas para descobrires os teus pontos fortes."}</p>
 
     <dl class="numeros">${numeros.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join("")}</dl>
+    ${g.dominadas ? `<p class="pequeno" style="margin-top:16px"><a class="link" href="#/dominadas">${icone("circle-check")} Ver as ${fmt(g.dominadas)} perguntas que dominas</a></p>` : ""}
 
     <section class="secao" aria-labelledby="h-atividade">
       <h2 id="h-atividade">Atividade</h2>
@@ -1601,7 +1674,7 @@ function ecraEstatisticas() {
         <caption class="so-leitor">Desempenho por área</caption>
         <thead><tr><th scope="col">Área</th><th class="n" scope="col">Dominadas</th><th class="n" scope="col">Acerto</th></tr></thead>
         <tbody>${areas.map(a => `<tr><th scope="row"><a href="#/area/${a.id}">${esc(a.nome)}</a>${barra(a.pct)}</th>
-          <td class="n">${fmt(a.dominadas)} <span class="sub">de ${fmt(a.total)}</span></td>
+          <td class="n">${a.dominadas ? `<a class="link" href="#/dominadas/${a.id}">${fmt(a.dominadas)}</a>` : "0"} <span class="sub">de ${fmt(a.total)}</span></td>
           <td class="n">${a.respostas ? `${a.acerto}%` : `<span class="sub">sem dados</span>`}</td></tr>`).join("")}</tbody>
       </table>
     </section>

@@ -15,6 +15,7 @@ Site para aprender **tudo**: geografia, capitais, história, ciências, corpo hu
 - Funciona também sem conta (guarda no navegador); ao criar conta, o progresso passa para a nuvem.
 
 ## Novidades
+- **As tuas dominadas** (`#/dominadas`, ou `#/dominadas/<área>`): lista das perguntas que já dominas, com a resposta, a explicação e quando voltam; filtros por área e pesquisa. Chega-se lá pelo início, pela página de cada área, pelas estatísticas e pelo resultado de cada sessão.
 - **Estatísticas pessoais** (`#/estatisticas`): calendário de atividade, revisões previstas para 14 dias, força da memória, desempenho por área e treino dos pontos fracos.
 - **App instalável e sem internet**: depois da primeira visita, o site abre sem rede.
 - **Links de desafio com pré-visualização**: "Rita desafia-te: 10 perguntas de Geografia".
